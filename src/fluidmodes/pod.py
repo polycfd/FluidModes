@@ -8,7 +8,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from fluidmodes.preprocessing import subtract_temporal_mean
-from fluidmodes.snapshots import SnapshotData
+from fluidmodes.snapshots import SnapshotData, _validate_rank
 
 
 @dataclass(frozen=True)
@@ -47,6 +47,9 @@ def compute_pod(
     if not isinstance(subtract_mean, (bool, np.bool_)):
         raise ValueError("subtract_mean must be a boolean.")
 
+    max_rank = min(data.X.shape[0], data.X.shape[1])
+    retained_rank = max_rank if rank is None else _validate_rank(rank, max_rank, analysis_name="POD")
+
     if subtract_mean:
         mean_result = subtract_temporal_mean(data)
         analyzed = mean_result.data.X
@@ -60,8 +63,6 @@ def compute_pod(
     left_vectors, singular_values, right_vectors_transposed = np.linalg.svd(
         analyzed, full_matrices=False
     )
-
-    retained_rank = _validate_rank(rank, singular_values.size)
     spatial_modes = left_vectors[:, :retained_rank]
     temporal_coefficients = (
         singular_values[:retained_rank, None] * right_vectors_transposed[:retained_rank]
@@ -85,11 +86,3 @@ def compute_pod(
     )
 
 
-def _validate_rank(rank: int | None, max_rank: int) -> int:
-    if rank is None:
-        return max_rank
-    if not isinstance(rank, (int, np.integer)) or isinstance(rank, (bool, np.bool_)):
-        raise ValueError("POD rank must be an integer.")
-    if rank < 1 or rank > max_rank:
-        raise ValueError(f"POD rank must be between 1 and {max_rank}.")
-    return int(rank)

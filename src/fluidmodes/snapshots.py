@@ -78,6 +78,14 @@ class SnapshotData:
         object.__setattr__(self, "spatial_shape", spatial_shape)
 
 
+def _validate_rank(rank: int, max_rank: int, *, analysis_name: str) -> int:
+    if not isinstance(rank, (int, np.integer)) or isinstance(rank, (bool, np.bool_)):
+        raise ValueError(f"{analysis_name} rank must be an integer.")
+    if rank < 1 or rank > max_rank:
+        raise ValueError(f"{analysis_name} rank must be between 1 and {max_rank}.")
+    return int(rank)
+
+
 def uniform_time_step(time: NDArray[np.float64], *, analysis_name: str) -> float:
     """Validate uniform sampling and return the existing snapshot spacing.
 

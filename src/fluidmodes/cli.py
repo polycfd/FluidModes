@@ -6,7 +6,12 @@ import argparse
 from collections.abc import Sequence
 from pathlib import Path
 
+import matplotlib
 import numpy as np
+
+# Must precede any import of matplotlib.pyplot; plot modules are lazy-imported
+# inside _write_*_output so this call fires first from cli.py's module level.
+matplotlib.use("Agg")
 
 from fluidmodes import __version__
 from fluidmodes.dmd import DMDResult, compute_dmd

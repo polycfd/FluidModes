@@ -9,7 +9,7 @@ from numpy.typing import NDArray
 from pydmd import DMD
 
 from fluidmodes.preprocessing import subtract_temporal_mean
-from fluidmodes.snapshots import SnapshotData, uniform_time_step
+from fluidmodes.snapshots import SnapshotData, _validate_rank, uniform_time_step
 
 
 @dataclass(frozen=True)
@@ -30,11 +30,20 @@ class DMDResult:
     modes: NDArray[np.complex128]
     amplitudes: NDArray[np.complex128]
     dynamics: NDArray[np.complex128]
-    reconstruction: NDArray[np.complex128]
     rank: int
     time: NDArray[np.float64]
     mean: NDArray[np.float64] | None
     spatial_shape: tuple[int, ...] | None
+
+    @property
+    def reconstruction(self) -> NDArray[np.complex128]:
+        """Reconstruct the snapshot matrix as ``modes @ dynamics`` plus the mean.
+
+        This is recomputed on every access; cache the result locally if called
+        more than once.
+        """
+        result = np.asarray(self.modes @ self.dynamics, dtype=complex)
+        return result if self.mean is None else result + self.mean[:, None]
 
 
 def compute_dmd(
@@ -56,7 +65,7 @@ def compute_dmd(
 
     time_step = uniform_time_step(data.t, analysis_name="DMD")
     max_rank = min(data.X.shape[0], data.X.shape[1] - 1)
-    svd_rank = -1 if rank is None else _validate_rank(rank, max_rank)
+    svd_rank = -1 if rank is None else _validate_rank(rank, max_rank, analysis_name="DMD")
 
     if subtract_mean:
         mean_result = subtract_temporal_mean(data)
@@ -92,8 +101,6 @@ def compute_dmd(
     modes = np.asarray(model.modes, dtype=complex)
     amplitudes = np.asarray(model.amplitudes, dtype=complex)
     dynamics = np.asarray(model.dynamics, dtype=complex)
-    analyzed_reconstruction = np.asarray(model.reconstructed_data, dtype=complex)
-    reconstruction = analyzed_reconstruction if mean is None else analyzed_reconstruction + mean[:, None]
 
     return DMDResult(
         eigenvalues=eigenvalues,
@@ -103,7 +110,6 @@ def compute_dmd(
         modes=modes,
         amplitudes=amplitudes,
         dynamics=dynamics,
-        reconstruction=reconstruction,
         rank=eigenvalues.size,
         time=data.t.copy(),
         mean=mean,
@@ -111,9 +117,3 @@ def compute_dmd(
     )
 
 
-def _validate_rank(rank: int, max_rank: int) -> int:
-    if not isinstance(rank, (int, np.integer)) or isinstance(rank, (bool, np.bool_)):
-        raise ValueError("DMD rank must be an integer.")
-    if rank < 1 or rank > max_rank:
-        raise ValueError(f"DMD rank must be between 1 and {max_rank}.")
-    return int(rank)

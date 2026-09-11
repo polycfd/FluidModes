@@ -20,10 +20,12 @@ from fluidmodes.snapshots import SnapshotData, uniform_time_step
 class SPODResult:
     """Results of standard one-sided SPOD for a real snapshot matrix.
 
-    ``eigenvalues`` has shape ``(n_frequency, n_blocks)``. ``modes`` has
-    shape ``(n_frequency, n_dof, n_modes_saved)``; modes are complex and have
-    an arbitrary global phase at each frequency. ``mean`` is ``None`` when
-    long-time mean subtraction was disabled.
+    ``eigenvalues`` has shape ``(n_frequency, n_blocks)`` and retains all
+    blocks so the full spectral energy distribution is always available.
+    ``modes`` has shape ``(n_frequency, n_dof, n_modes_saved)`` where
+    ``n_modes_saved <= n_blocks``; modes are complex and have an arbitrary
+    global phase at each frequency. ``mean`` is ``None`` when long-time mean
+    subtraction was disabled.
     """
 
     frequencies: NDArray[np.float64]
@@ -143,6 +145,12 @@ def compute_spod(
     )
 
 
+def _compute_n_blocks(n_snapshots: int, block_size: int, overlap: float) -> int:
+    """Return the number of Welch blocks for validated integer block_size and float overlap."""
+    n_overlap = int(np.ceil(block_size * overlap))
+    return (n_snapshots - n_overlap) // (block_size - n_overlap)
+
+
 def _validate_spectral_settings(
     n_snapshots: int, block_size: int, overlap: float, modes: int
 ) -> int:
@@ -157,13 +165,11 @@ def _validate_spectral_settings(
     overlap_fraction = float(overlap)
     if not np.isfinite(overlap_fraction) or not 0.0 <= overlap_fraction < 1.0:
         raise ValueError("SPOD overlap must be a fraction from 0 (inclusive) to 1 (exclusive).")
-
-    n_overlap = int(np.ceil(int(block_size) * overlap_fraction))
-    n_blocks = (n_snapshots - n_overlap) // (int(block_size) - n_overlap)
+    n_blocks = _compute_n_blocks(n_snapshots, int(block_size), overlap_fraction)
     if n_blocks < 2:
         raise ValueError("SPOD block size and overlap must produce at least two blocks.")
     if not isinstance(modes, (int, np.integer)) or isinstance(modes, (bool, np.bool_)):
         raise ValueError("Number of SPOD modes must be an integer.")
     if modes < 1 or modes > n_blocks:
         raise ValueError(f"Number of SPOD modes must be between 1 and {n_blocks}.")
-    return int(n_blocks)
+    return n_blocks
