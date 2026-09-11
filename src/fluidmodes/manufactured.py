@@ -85,7 +85,9 @@ def make_dmd_case() -> DMDCase:
     ) / np.sqrt(2.0)
     amplitudes = np.array([0.8 + 0.3j, 0.8 - 0.3j, 0.5 - 0.2j, 0.5 + 0.2j])
     dynamics = amplitudes[:, None] * eigenvalues[:, None] ** np.arange(n_time)
-    X = np.real_if_close(modes @ dynamics).real
+    X_complex = modes @ dynamics
+    assert np.allclose(X_complex.imag, 0, atol=1e-12), "DMD manufactured snapshots have non-negligible imaginary parts."
+    X = X_complex.real
     data = SnapshotData(X=X, t=t, labels=("q1", "q2", "q3", "q4"), time_label="time")
     return DMDCase(data, modes, amplitudes, frequencies, growth_rates, eigenvalues, time_step)
 

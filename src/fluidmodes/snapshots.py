@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import prod
-from typing import Sequence
 
 import numpy as np
 from numpy.typing import NDArray
@@ -26,7 +25,7 @@ class SnapshotData:
 
     X: NDArray[np.float64]
     t: NDArray[np.float64]
-    labels: Sequence[str] | None = None
+    labels: tuple[str, ...] | None = None
     time_label: str | None = None
     spatial_shape: tuple[int, ...] | None = None
 

@@ -119,7 +119,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command is not None:
         return args.handler(args, parser)
-    return 0
+    parser.print_help()
+    return 1
 
 
 def _run_pod(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:

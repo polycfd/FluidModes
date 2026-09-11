@@ -19,6 +19,8 @@ class DMDResult:
     ``modes`` has shape ``(n_dof, rank)`` and ``dynamics`` has shape
     ``(rank, n_time)``.  Complex-valued quantities are retained because DMD
     modes and their finite-rank reconstruction are generally complex.
+    ``reconstruction`` is complex even for real input; take ``.real`` when
+    only the physical field approximation is needed.
     """
 
     eigenvalues: NDArray[np.complex128]
@@ -54,7 +56,7 @@ def compute_dmd(
 
     time_step = uniform_time_step(data.t, analysis_name="DMD")
     max_rank = min(data.X.shape[0], data.X.shape[1] - 1)
-    retained_rank = _validate_rank(rank, max_rank)
+    svd_rank = -1 if rank is None else _validate_rank(rank, max_rank)
 
     if subtract_mean:
         mean_result = subtract_temporal_mean(data)
@@ -68,7 +70,7 @@ def compute_dmd(
     # rank selection. Exact modes are lifted from the reduced operator to the
     # full snapshot space.
     model = DMD(
-        svd_rank=-1 if rank is None else retained_rank,
+        svd_rank=svd_rank,
         exact=True,
         opt=False,
         tlsq_rank=0,
@@ -109,9 +111,7 @@ def compute_dmd(
     )
 
 
-def _validate_rank(rank: int | None, max_rank: int) -> int:
-    if rank is None:
-        return max_rank
+def _validate_rank(rank: int, max_rank: int) -> int:
     if not isinstance(rank, (int, np.integer)) or isinstance(rank, (bool, np.bool_)):
         raise ValueError("DMD rank must be an integer.")
     if rank < 1 or rank > max_rank:

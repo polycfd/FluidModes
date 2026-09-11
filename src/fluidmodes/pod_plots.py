@@ -30,7 +30,7 @@ def plot_energy_spectrum(result: PODResult, path: str | Path) -> None:
 
 def plot_spatial_mode(result: PODResult, mode_number: int, path: str | Path) -> None:
     """Save one spatial POD mode as an image or DOF-index line plot."""
-    mode = _mode(result, mode_number)
+    mode = _spatial_mode(result, mode_number)
     figure, axis = plt.subplots()
     if result.spatial_shape is not None and len(result.spatial_shape) == 2:
         image = axis.imshow(mode.reshape(result.spatial_shape), origin="lower", aspect="auto")
@@ -49,7 +49,7 @@ def plot_spatial_mode(result: PODResult, mode_number: int, path: str | Path) -> 
 
 def plot_temporal_coefficient(result: PODResult, mode_number: int, path: str | Path) -> None:
     """Save the coefficient multiplying one spatial POD mode versus time."""
-    coefficient = _mode(result, mode_number, result.coefficients)
+    coefficient = _temporal_coefficient(result, mode_number)
     figure, axis = plt.subplots()
     axis.plot(result.time, coefficient)
     axis.set_xlabel("Time")
@@ -60,10 +60,13 @@ def plot_temporal_coefficient(result: PODResult, mode_number: int, path: str | P
     plt.close(figure)
 
 
-def _mode(
-    result: PODResult, mode_number: int, values: np.ndarray | None = None
-) -> np.ndarray:
+def _spatial_mode(result: PODResult, mode_number: int) -> np.ndarray:
     if not isinstance(mode_number, int) or not 1 <= mode_number <= result.rank:
         raise ValueError(f"Mode number must be between 1 and {result.rank}.")
-    matrix = result.modes if values is None else values
-    return matrix[:, mode_number - 1] if values is None else matrix[mode_number - 1]
+    return result.modes[:, mode_number - 1]
+
+
+def _temporal_coefficient(result: PODResult, mode_number: int) -> np.ndarray:
+    if not isinstance(mode_number, int) or not 1 <= mode_number <= result.rank:
+        raise ValueError(f"Mode number must be between 1 and {result.rank}.")
+    return result.coefficients[mode_number - 1]
