@@ -8,6 +8,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from fluidmodes.dmd import DMDResult
+from fluidmodes.field_plots import draw_mode_image
 
 
 def plot_eigenvalues(result: DMDResult, path: str | Path) -> None:
@@ -32,10 +33,7 @@ def plot_spatial_mode(result: DMDResult, mode_number: int, path: str | Path) -> 
     figure, axes = plt.subplots(1, 2, figsize=(8, 3.5))
     for axis, values, part in zip(axes, (mode.real, mode.imag), ("real", "imaginary"), strict=True):
         if result.spatial_shape is not None and len(result.spatial_shape) == 2:
-            image = axis.imshow(values.reshape(result.spatial_shape), origin="lower", aspect="auto")
-            figure.colorbar(image, ax=axis, label="Mode amplitude")
-            axis.set_xlabel("x index")
-            axis.set_ylabel("y index")
+            draw_mode_image(figure, axis, values, result.spatial_shape)
         else:
             axis.plot(np.arange(values.size), values)
             axis.set_xlabel("Degree-of-freedom index")

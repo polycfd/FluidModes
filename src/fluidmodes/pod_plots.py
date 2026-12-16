@@ -7,6 +7,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
+from fluidmodes.field_plots import draw_mode_image
 from fluidmodes.pod import PODResult
 
 
@@ -29,10 +30,7 @@ def plot_spatial_mode(result: PODResult, mode_number: int, path: str | Path) -> 
     mode = _spatial_mode(result, mode_number)
     figure, axis = plt.subplots()
     if result.spatial_shape is not None and len(result.spatial_shape) == 2:
-        image = axis.imshow(mode.reshape(result.spatial_shape), origin="lower", aspect="auto")
-        figure.colorbar(image, ax=axis, label="Mode amplitude")
-        axis.set_xlabel("x index")
-        axis.set_ylabel("y index")
+        draw_mode_image(figure, axis, mode, result.spatial_shape)
     else:
         axis.plot(np.arange(mode.size), mode)
         axis.set_xlabel("Degree-of-freedom index")
