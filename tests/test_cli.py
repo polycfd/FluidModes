@@ -356,6 +356,7 @@ def test_spod_rejects_invalid_settings_and_existing_output(tmp_path) -> None:
         ["--block-size", "3"],
         ["--block-size", "99"],
         ["--block-size", "100", "--overlap", "1"],
+        ["--block-size", "4", "--overlap", "0.8"],
         ["--block-size", "150", "--overlap", "0"],
         ["--block-size", "100", "--modes", "4"],
     ):

@@ -76,6 +76,9 @@ def test_spod_rejects_nonuniform_time_and_invalid_spectral_settings() -> None:
     for overlap in (-0.1, 1.0, float("nan"), True):
         with pytest.raises(ValueError, match="overlap"):
             compute_spod(case.data, block_size=100, overlap=overlap)  # type: ignore[arg-type]
+    for block_size, overlap in ((4, 0.8), (100, 0.995)):
+        with pytest.raises(ValueError, match="would share all"):
+            compute_spod(case.data, block_size=block_size, overlap=overlap)
     with pytest.raises(ValueError, match="at least two blocks"):
         compute_spod(case.data, block_size=150, overlap=0.0)
     for modes in (0, 4, 1.5, True):
@@ -101,6 +104,14 @@ def test_spod_rejects_settings_that_give_pyspod_only_one_block() -> None:
 
     with pytest.raises(ValueError, match="at least two blocks"):
         compute_spod(data, block_size=150, overlap=0.34)
+
+
+def test_spod_accepts_the_largest_overlap_that_leaves_one_new_snapshot() -> None:
+    # Blocks of 4 snapshots with overlap 0.75 share 3 snapshots, so each block adds one:
+    # (200 - 3) // (4 - 3) = 197 blocks.
+    result = compute_spod(make_spod_case().data, block_size=4, overlap=0.75)
+
+    assert result.n_blocks == result.eigenvalues.shape[1] == 197
 
 
 def test_spod_stops_if_pyspod_uses_a_different_number_of_blocks(monkeypatch) -> None:

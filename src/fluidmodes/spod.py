@@ -151,11 +151,16 @@ def compute_spod(
     )
 
 
+def _compute_n_overlap(block_size: int, overlap: float) -> int:
+    """Return the number of snapshots shared by consecutive blocks, as PySPOD computes it."""
+    # Repeat PySPOD's percent-based expression, so that both always agree: in floating point,
+    # ceil(block_size * overlap) can round differently (block 20, overlap 0.55).
+    return int(np.ceil(block_size * (100.0 * overlap) / 100))
+
+
 def _compute_n_blocks(n_snapshots: int, block_size: int, overlap: float) -> int:
     """Return the number of Welch blocks for validated integer block_size and float overlap."""
-    # Repeat PySPOD's percent-based expression for the shared snapshots, so that both always agree:
-    # in floating point, ceil(block_size * overlap) can round differently (block 20, overlap 0.55).
-    n_overlap = int(np.ceil(block_size * (100.0 * overlap) / 100))
+    n_overlap = _compute_n_overlap(block_size, overlap)
     return (n_snapshots - n_overlap) // (block_size - n_overlap)
 
 
@@ -181,6 +186,12 @@ def _validate_spectral_settings(
     overlap_fraction = float(overlap)
     if not np.isfinite(overlap_fraction) or not 0.0 <= overlap_fraction < 1.0:
         raise ValueError("SPOD overlap must be a fraction from 0 (inclusive) to 1 (exclusive).")
+    if _compute_n_overlap(int(block_size), overlap_fraction) >= block_size:
+        raise ValueError(
+            f"SPOD overlap {overlap_fraction:g} is too large for block size {block_size}: consecutive "
+            f"blocks would share all {block_size} snapshots. Reduce the overlap so that they share at "
+            f"most {block_size - 1}."
+        )
     n_blocks = _compute_n_blocks(n_snapshots, int(block_size), overlap_fraction)
     if n_blocks < 2:
         raise ValueError("SPOD block size and overlap must produce at least two blocks.")
