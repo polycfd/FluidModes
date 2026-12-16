@@ -17,7 +17,7 @@ from fluidmodes import __version__
 from fluidmodes.dmd import DMDResult, compute_dmd
 from fluidmodes.images import read_png_sequence
 from fluidmodes.pod import PODResult, compute_pod
-from fluidmodes.spod import SPODResult, compute_spod
+from fluidmodes.spod import SPODResult, compute_spod, nearest_frequency_index
 from fluidmodes.tabular import read_csv, read_txt
 
 
@@ -191,6 +191,17 @@ def _run_spod(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     _validate_plot_modes(args.plot_modes, result.modes.shape[2], parser)
     if args.plot_frequency is not None and not np.isfinite(args.plot_frequency).all():
         parser.error("requested SPOD plot frequencies must be finite.")
+    # Modes without energy are stored as NaN; refuse to plot them before writing any output.
+    undefined = np.isnan(result.modes).any(axis=1)
+    for frequency in args.plot_frequency or ():
+        frequency_index = nearest_frequency_index(result.frequencies, frequency)
+        for mode_number in args.plot_modes or (1,):
+            if undefined[frequency_index, mode_number - 1]:
+                parser.error(
+                    f"SPOD mode {mode_number} has zero energy at frequency "
+                    f"{result.frequencies[frequency_index]:.17g} (nearest to {frequency:.17g}); "
+                    "its shape is undefined and cannot be plotted."
+                )
     if args.output.exists():
         parser.error(f"output directory already exists: {args.output}")
     args.output.mkdir(parents=True)
@@ -205,6 +216,12 @@ def _run_spod(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     print(f"Frequency resolution: {1.0 / (result.block_size * result.time_step):.17g}")
     print(f"Frequencies: {result.frequencies.size}")
     print(f"Spatial modes saved per frequency: {result.modes.shape[2]}")
+    for mode_number, count in enumerate(undefined.sum(axis=0), start=1):
+        if count:
+            print(
+                f"Zero-energy mode {mode_number} (saved as NaN): "
+                f"{count} of {result.frequencies.size} frequencies"
+            )
     print(f"Long-time mean subtracted: {'yes' if result.mean is not None else 'no'}")
     print(f"Output directory: {args.output}")
     return 0

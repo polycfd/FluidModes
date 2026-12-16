@@ -23,9 +23,11 @@ class SPODResult:
     ``eigenvalues`` has shape ``(n_frequency, n_blocks)`` and retains all
     blocks so the full spectral energy distribution is always available.
     ``modes`` has shape ``(n_frequency, n_dof, n_modes_saved)`` where
-    ``n_modes_saved <= n_blocks``; modes are complex and have an arbitrary
-    global phase at each frequency. ``mean`` is ``None`` when long-time mean
-    subtraction was disabled.
+    ``n_modes_saved <= min(n_blocks, n_dof)``; modes are complex and have an
+    arbitrary global phase at each frequency. A saved mode whose eigenvalue is
+    at round-off level, ``lambda_k <= n_blocks * eps * lambda_1`` at the same
+    frequency, has zero energy and no defined shape; it is stored as NaN.
+    ``mean`` is ``None`` when long-time mean subtraction was disabled.
     """
 
     frequencies: NDArray[np.float64]
@@ -60,7 +62,7 @@ def compute_spod(
         raise ValueError("subtract_mean must be a boolean.")
 
     time_step = uniform_time_step(data.t, analysis_name="SPOD")
-    n_blocks = _validate_spectral_settings(data.t.size, block_size, overlap, modes)
+    n_blocks = _validate_spectral_settings(data.t.size, data.X.shape[0], block_size, overlap, modes)
 
     if subtract_mean:
         # PySPOD removes this long-time mean internally; retain it for output
@@ -138,6 +140,12 @@ def compute_spod(
             # Flatten spatial dimensions back to FluidModes' DOF row ordering.
             saved_modes[frequency_index] = backend_modes.reshape(data.X.shape[0], int(modes))
 
+    # PySPOD returns NaN or round-off noise for modes without energy; mark all of them NaN. The
+    # tolerance is numpy.linalg.matrix_rank's for the n_blocks x n_blocks SPOD matrix at each frequency.
+    tolerance = n_blocks * np.finfo(float).eps * eigenvalues[:, :1]
+    undefined = (eigenvalues[:, : int(modes)] <= tolerance) | ~np.isfinite(saved_modes).all(axis=1)
+    saved_modes = np.where(undefined[:, None, :], np.nan, saved_modes)
+
     return SPODResult(
         frequencies=frequencies,
         eigenvalues=eigenvalues,
@@ -149,6 +157,11 @@ def compute_spod(
         mean=mean,
         spatial_shape=data.spatial_shape,
     )
+
+
+def nearest_frequency_index(frequencies: NDArray[np.float64], frequency: float) -> int:
+    """Return the index of the resolved frequency nearest to ``frequency`` (the lower one on a tie)."""
+    return int(np.argmin(np.abs(frequencies - frequency)))
 
 
 def _compute_n_overlap(block_size: int, overlap: float) -> int:
@@ -165,7 +178,7 @@ def _compute_n_blocks(n_snapshots: int, block_size: int, overlap: float) -> int:
 
 
 def _validate_spectral_settings(
-    n_snapshots: int, block_size: int, overlap: float, modes: int
+    n_snapshots: int, n_dof: int, block_size: int, overlap: float, modes: int
 ) -> int:
     if not isinstance(block_size, (int, np.integer)) or isinstance(block_size, (bool, np.bool_)):
         raise ValueError("SPOD block size must be an integer.")
@@ -197,6 +210,12 @@ def _validate_spectral_settings(
         raise ValueError("SPOD block size and overlap must produce at least two blocks.")
     if not isinstance(modes, (int, np.integer)) or isinstance(modes, (bool, np.bool_)):
         raise ValueError("Number of SPOD modes must be an integer.")
-    if modes < 1 or modes > n_blocks:
-        raise ValueError(f"Number of SPOD modes must be between 1 and {n_blocks}.")
+    # At each frequency, the SPOD matrix has rank at most min(n_blocks, n_dof); further modes carry
+    # no energy.
+    max_modes = min(n_blocks, n_dof)
+    if modes < 1 or modes > max_modes:
+        raise ValueError(
+            f"Number of SPOD modes must be between 1 and {max_modes}, the smaller of the "
+            f"number of blocks ({n_blocks}) and degrees of freedom ({n_dof})."
+        )
     return n_blocks

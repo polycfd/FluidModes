@@ -7,7 +7,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from fluidmodes.spod import SPODResult
+from fluidmodes.spod import SPODResult, nearest_frequency_index
 
 
 def plot_eigenvalue_spectrum(result: SPODResult, path: str | Path) -> None:
@@ -37,7 +37,7 @@ def plot_spatial_mode(
         raise ValueError("Requested SPOD plot frequency must be finite.")
     if not isinstance(mode_number, int) or not 1 <= mode_number <= result.modes.shape[2]:
         raise ValueError(f"Mode number must be between 1 and {result.modes.shape[2]}.")
-    frequency_index = int(np.argmin(np.abs(result.frequencies - frequency)))
+    frequency_index = nearest_frequency_index(result.frequencies, frequency)
     selected_frequency = float(result.frequencies[frequency_index])
     mode = result.modes[frequency_index, :, mode_number - 1]
 

@@ -114,6 +114,30 @@ def test_spod_accepts_the_largest_overlap_that_leaves_one_new_snapshot() -> None
     assert result.n_blocks == result.eigenvalues.shape[1] == 197
 
 
+def test_spod_stores_zero_energy_modes_as_nan() -> None:
+    case = make_spod_case()
+    # The noise-free manufactured field contains only two spatial structures, so a third mode has
+    # no energy at any frequency.
+    result = compute_spod(case.data, block_size=100, modes=3)
+
+    assert np.isnan(result.modes[:, :, 2]).all()
+    peak_indices = [5, 12]
+    assert np.isfinite(result.modes[peak_indices, :, :2]).all()
+    # The eigenvalues are kept as computed, including the round-off-level ones of mode 3.
+    assert np.isfinite(result.eigenvalues).all()
+    assert np.array_equal(result.eigenvalues, compute_spod(case.data, block_size=100).eigenvalues)
+
+
+def test_spod_rejects_more_modes_than_degrees_of_freedom() -> None:
+    # 200 snapshots in blocks of 100 give 3 blocks, but there are only 2 degrees of freedom.
+    data = SnapshotData(X=np.random.default_rng(0).standard_normal((2, 200)), t=np.arange(200) * 0.01)
+
+    with pytest.raises(
+        ValueError, match=r"between 1 and 2, the smaller of the number of blocks \(3\) and degrees of freedom \(2\)"
+    ):
+        compute_spod(data, block_size=100, modes=3)
+
+
 def test_spod_stops_if_pyspod_uses_a_different_number_of_blocks(monkeypatch) -> None:
     # PySPOD uses 7 blocks of 50 snapshots for the 200 manufactured snapshots.
     monkeypatch.setattr(spod_module, "_compute_n_blocks", lambda n_snapshots, block_size, overlap: 2)

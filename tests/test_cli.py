@@ -347,6 +347,38 @@ def test_spod_png_requires_dt_and_runs_on_manufactured_frames(tmp_path) -> None:
     assert (output_path / "mode_1_frequency_1.png").is_file()
 
 
+def test_spod_reports_zero_energy_modes_and_refuses_to_plot_them(
+    tmp_path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The noise-free manufactured field contains only two spatial structures, so mode 3 has no energy.
+    input_path = tmp_path / "snapshots.csv"
+    write_csv(make_spod_case().data, input_path)
+    settings = ["--block-size", "100", "--modes", "3"]
+
+    output_path = tmp_path / "spod_output"
+    assert main(["spod", str(input_path), *settings, "--output", str(output_path)]) == 0
+    assert "Zero-energy mode 3 (saved as NaN): 51 of 51 frequencies" in capsys.readouterr().out
+
+    refused_path = tmp_path / "refused_output"
+    with pytest.raises(SystemExit) as error:
+        main(
+            [
+                "spod",
+                str(input_path),
+                *settings,
+                "--plot-frequency",
+                "5",
+                "--plot-modes",
+                "3",
+                "--output",
+                str(refused_path),
+            ]
+        )
+    assert error.value.code == 2
+    assert "SPOD mode 3 has zero energy at frequency 5 (nearest to 5)" in capsys.readouterr().err
+    assert not refused_path.exists()
+
+
 def test_spod_rejects_invalid_settings_and_existing_output(tmp_path) -> None:
     input_path = tmp_path / "snapshots.csv"
     output_path = tmp_path / "spod_output"
