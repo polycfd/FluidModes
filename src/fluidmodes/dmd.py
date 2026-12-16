@@ -8,7 +8,7 @@ import numpy as np
 from numpy.typing import NDArray
 from pydmd import DMD
 
-from fluidmodes.preprocessing import subtract_temporal_mean
+from fluidmodes.preprocessing import require_variation, subtract_temporal_mean
 from fluidmodes.snapshots import SnapshotData, _validate_rank, uniform_time_step
 
 
@@ -67,6 +67,7 @@ def compute_dmd(
     time_step = uniform_time_step(data.t, analysis_name="DMD")
     max_rank = min(data.X.shape[0], data.X.shape[1] - 1)
     svd_rank = -1 if rank is None else _validate_rank(rank, max_rank, analysis_name="DMD")
+    require_variation(data, subtract_mean=bool(subtract_mean), analysis_name="DMD")
 
     if subtract_mean:
         mean_result = subtract_temporal_mean(data)

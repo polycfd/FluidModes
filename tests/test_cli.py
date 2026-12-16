@@ -123,6 +123,19 @@ def test_pod_png_requires_dt_and_writes_requested_plots(tmp_path) -> None:
     assert (output_path / "coefficient_1.png").is_file()
 
 
+def test_pod_rejects_constant_data(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:
+    input_path = tmp_path / "constant.csv"
+    output_path = tmp_path / "pod_output"
+    input_path.write_text("time,q1,q2\n0,0.1,2.7\n1,0.1,2.7\n2,0.1,2.7\n")
+
+    with pytest.raises(SystemExit) as error:
+        main(["pod", str(input_path), "--output", str(output_path)])
+
+    assert error.value.code == 2
+    assert "POD requires data that vary in time" in capsys.readouterr().err
+    assert not output_path.exists()
+
+
 def test_pod_rejects_mixed_input_types(tmp_path) -> None:
     csv_path = tmp_path / "snapshots.csv"
     png_path = tmp_path / "frame.png"

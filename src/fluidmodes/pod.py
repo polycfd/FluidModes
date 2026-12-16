@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from fluidmodes.preprocessing import subtract_temporal_mean
+from fluidmodes.preprocessing import require_variation, subtract_temporal_mean
 from fluidmodes.snapshots import SnapshotData, _validate_rank
 
 
@@ -49,6 +49,7 @@ def compute_pod(
 
     max_rank = min(data.X.shape[0], data.X.shape[1])
     retained_rank = max_rank if rank is None else _validate_rank(rank, max_rank, analysis_name="POD")
+    require_variation(data, subtract_mean=bool(subtract_mean), analysis_name="POD")
 
     if subtract_mean:
         mean_result = subtract_temporal_mean(data)
@@ -68,10 +69,9 @@ def compute_pod(
         singular_values[:retained_rank, None] * right_vectors_transposed[:retained_rank]
     )
 
-    # Energy fractions describe the full analyzed field, not only retained modes.
+    # Energy fractions describe the full analyzed field, not only retained modes. The total is
+    # positive because require_variation rejected data without variation.
     total_energy = float(np.sum(singular_values**2))
-    if total_energy == 0.0:
-        raise ValueError("POD requires an analyzed snapshot matrix with non-zero energy.")
     energy_fractions = singular_values[:retained_rank] ** 2 / total_energy
 
     return PODResult(

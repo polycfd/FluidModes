@@ -12,7 +12,7 @@ import numpy as np
 from numpy.typing import NDArray
 from pyspod.spod.standard import Standard
 
-from fluidmodes.preprocessing import subtract_temporal_mean
+from fluidmodes.preprocessing import require_variation, subtract_temporal_mean
 from fluidmodes.snapshots import SnapshotData, uniform_time_step
 
 
@@ -63,6 +63,7 @@ def compute_spod(
 
     time_step = uniform_time_step(data.t, analysis_name="SPOD")
     n_blocks = _validate_spectral_settings(data.t.size, data.X.shape[0], block_size, overlap, modes)
+    require_variation(data, subtract_mean=bool(subtract_mean), analysis_name="SPOD")
 
     if subtract_mean:
         # PySPOD removes this long-time mean internally; retain it for output
