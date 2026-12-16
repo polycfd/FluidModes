@@ -1,6 +1,6 @@
 import numpy as np
 
-from fluidmodes.manufactured import make_dmd_case, make_pod_case, make_spod_case
+from manufactured import make_dmd_case, make_pod_case, make_spod_case
 
 
 def test_pod_case_has_orthogonal_rank_three_reference_data() -> None:

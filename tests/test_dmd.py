@@ -5,7 +5,7 @@ import pytest
 
 from fluidmodes.dmd import compute_dmd
 from fluidmodes.dmd_plots import plot_eigenvalues, plot_spatial_mode
-from fluidmodes.manufactured import make_dmd_case
+from manufactured import make_dmd_case
 from fluidmodes.snapshots import SnapshotData
 
 

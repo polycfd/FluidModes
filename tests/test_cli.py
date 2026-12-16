@@ -6,7 +6,7 @@ from fluidmodes import __version__
 from fluidmodes.cli import main
 from fluidmodes.pod import compute_pod
 from fluidmodes.tabular import read_csv, write_csv, write_txt
-from fluidmodes.manufactured import make_dmd_case, make_spod_case
+from manufactured import make_dmd_case, make_spod_case
 
 
 def test_package_version_is_available() -> None:
@@ -25,8 +25,9 @@ def test_help_commands_succeed(arguments: list[str], capsys: pytest.CaptureFixtu
     assert "usage: fluidmodes" in capsys.readouterr().out
 
 
-def test_no_command_succeeds() -> None:
-    assert main([]) == 0
+def test_no_command_prints_help_and_fails(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main([]) == 1
+    assert "usage: fluidmodes" in capsys.readouterr().out
 
 
 def test_version_succeeds(capsys: pytest.CaptureFixture[str]) -> None:

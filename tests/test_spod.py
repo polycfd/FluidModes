@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 import fluidmodes.spod as spod_module
-from fluidmodes.manufactured import make_spod_case
+from manufactured import make_spod_case
 from fluidmodes.snapshots import SnapshotData
 from fluidmodes.spod import compute_spod
 from fluidmodes.spod_plots import plot_eigenvalue_spectrum, plot_spatial_mode
