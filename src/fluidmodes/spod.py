@@ -32,7 +32,9 @@ class SPODResult:
     arbitrary global phase at each frequency. A saved mode whose eigenvalue is
     at round-off level, ``lambda_k <= n_blocks * eps * lambda_1`` at the same
     frequency, has zero energy and no defined shape; it is stored as NaN.
-    ``mean`` is ``None`` when long-time mean subtraction was disabled.
+    ``time_step`` is the mean spacing of the time values, which sets the
+    frequencies. ``mean`` is ``None`` when long-time mean subtraction was
+    disabled.
     """
 
     frequencies: NDArray[np.float64]

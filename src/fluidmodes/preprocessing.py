@@ -22,9 +22,9 @@ def require_variation(data: SnapshotData, *, subtract_mean: bool, analysis_name:
     """Reject data that leave nothing to analyze.
 
     With mean subtraction, at least one degree of freedom must vary in time; without it, at
-    least one value must be non-zero. The input itself is checked: the temporal mean of
-    identical values is not always exact in floating point (for example, 0.1 repeated 1001
-    times), so constant data can leave round-off fluctuations after mean subtraction.
+    least one value must be non-zero. The input itself is checked: depending on how the
+    values are summed, the temporal mean of identical values can be inexact in floating
+    point, so constant data can leave round-off fluctuations after mean subtraction.
     """
     if subtract_mean and np.all(np.ptp(data.X, axis=1) == 0.0):
         raise ValueError(

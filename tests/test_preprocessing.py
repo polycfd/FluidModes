@@ -39,9 +39,9 @@ def test_temporal_mean_subtraction_preserves_metadata_and_input() -> None:
 @pytest.mark.parametrize("analysis_name", ANALYSES)
 @pytest.mark.parametrize("value", [1.0, 0.1])
 def test_analyses_reject_constant_data(analysis_name: str, value: float) -> None:
+    # Depending on how the values are summed, the mean of a decimal value such as 0.1 can be
+    # inexact; the check must reject constant data either way.
     data = SnapshotData(X=np.full((3, TIME.size), value), t=TIME)
-    # The mean of 0.1 repeated 1001 times is inexact, so mean subtraction leaves round-off fluctuations.
-    assert np.any(subtract_temporal_mean(data).data.X) == (value == 0.1)
 
     with pytest.raises(ValueError, match=f"{analysis_name} requires data that vary in time"):
         ANALYSES[analysis_name](data, True)
