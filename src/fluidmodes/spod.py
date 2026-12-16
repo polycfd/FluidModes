@@ -22,6 +22,11 @@ class SPODResult:
 
     ``eigenvalues`` has shape ``(n_frequency, n_blocks)`` and retains all
     blocks so the full spectral energy distribution is always available.
+    They follow PySPOD's scaling, in squared data units, and are not power
+    spectral densities: a structure ``A * phi * cos(2 pi f t)`` with a
+    unit-norm spatial pattern ``phi`` at a resolved frequency ``f`` gives an
+    eigenvalue of about ``A**2 / 2``. Spectral leakage changes this slightly,
+    most for small blocks and frequencies near zero or the Nyquist frequency.
     ``modes`` has shape ``(n_frequency, n_dof, n_modes_saved)`` where
     ``n_modes_saved <= min(n_blocks, n_dof)``; modes are complex and have an
     arbitrary global phase at each frequency. A saved mode whose eigenvalue is
