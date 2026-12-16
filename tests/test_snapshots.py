@@ -47,6 +47,14 @@ def test_uniform_time_step_accepts_rounded_time_values_and_uses_the_mean_spacing
     assert abs(time_step - 1.0 / 3.0) < 1e-5
 
 
+def test_uniform_time_step_keeps_an_exactly_given_time_step() -> None:
+    # PNG frames get the times k * dt. Their mean spacing, (79 * 0.03) / 79, can differ from 0.03 in
+    # the last digit, so the exact spacing is returned instead.
+    time = np.arange(80) * 0.03
+
+    assert uniform_time_step(time, analysis_name="DMD") == 0.03
+
+
 @pytest.mark.parametrize(("shift", "accepted"), [(0.009, True), (0.011, False)])
 def test_uniform_time_step_accepts_deviations_up_to_one_hundredth_of_a_step(
     shift: float, accepted: bool

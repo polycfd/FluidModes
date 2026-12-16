@@ -25,16 +25,19 @@ class SPODResult:
     They follow PySPOD's scaling, in squared data units, and are not power
     spectral densities: a structure ``A * phi * cos(2 pi f t)`` with a
     unit-norm spatial pattern ``phi`` at a resolved frequency ``f`` gives an
-    eigenvalue of about ``A**2 / 2``. Spectral leakage changes this slightly,
-    most for small blocks and frequencies near zero or the Nyquist frequency.
+    eigenvalue of about ``A**2 / 2`` for ``0 < f < f_Nyquist``, and of about
+    ``A**2`` at ``f = 0`` and at the Nyquist frequency, which PySPOD does not
+    double. Spectral leakage changes this slightly, most for small blocks and
+    frequencies near zero or the Nyquist frequency.
     ``modes`` has shape ``(n_frequency, n_dof, n_modes_saved)`` where
     ``n_modes_saved <= min(n_blocks, n_dof)``; modes are complex and have an
     arbitrary global phase at each frequency. A saved mode whose eigenvalue is
-    at round-off level, ``lambda_k <= n_blocks * eps * lambda_1`` at the same
-    frequency, has zero energy and no defined shape; it is stored as NaN.
-    ``time_step`` is the mean spacing of the time values, which sets the
-    frequencies. ``mean`` is ``None`` when long-time mean subtraction was
-    disabled.
+    at round-off level, ``lambda_k <= max(n_dof, n_blocks) * eps * lambda_1``
+    at the same frequency, has zero energy and no defined shape; it is stored
+    as NaN, as is any mode that PySPOD returns with non-finite values.
+    ``time_step`` is the spacing of the time values (see
+    ``uniform_time_step``), which sets the frequencies. ``mean`` is ``None``
+    when long-time mean subtraction was disabled.
     """
 
     frequencies: NDArray[np.float64]
@@ -148,9 +151,11 @@ def compute_spod(
             # Flatten spatial dimensions back to FluidModes' DOF row ordering.
             saved_modes[frequency_index] = backend_modes.reshape(data.X.shape[0], int(modes))
 
-    # PySPOD returns NaN or round-off noise for modes without energy; mark all of them NaN. The
-    # tolerance is numpy.linalg.matrix_rank's for the n_blocks x n_blocks SPOD matrix at each frequency.
-    tolerance = n_blocks * np.finfo(float).eps * eigenvalues[:, :1]
+    # PySPOD returns NaN or round-off noise for modes without energy; mark all of them NaN. PySPOD
+    # forms the n_blocks x n_blocks SPOD matrix from inner products of length n_dof, so eigenvalues
+    # below max(n_dof, n_blocks) * eps * lambda_1, the round-off bound of those inner products and of
+    # the eigenvalue problem, cannot be told apart from zero.
+    tolerance = max(data.X.shape[0], n_blocks) * np.finfo(float).eps * eigenvalues[:, :1]
     undefined = (eigenvalues[:, : int(modes)] <= tolerance) | ~np.isfinite(saved_modes).all(axis=1)
     saved_modes = np.where(undefined[:, None, :], np.nan, saved_modes)
 

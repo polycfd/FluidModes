@@ -20,9 +20,9 @@ class DMDResult:
     ``(rank, n_time)``.  Complex-valued quantities are retained because DMD
     modes and their finite-rank reconstruction are generally complex.
     ``reconstruction`` is complex even for real input; take ``.real`` when
-    only the physical field approximation is needed. ``time_step`` is the mean
-    spacing of the time values, used to convert eigenvalues to growth rates
-    and frequencies.
+    only the physical field approximation is needed. ``time_step`` is the
+    spacing of the time values (see ``uniform_time_step``), used to convert
+    eigenvalues to growth rates and frequencies.
     """
 
     eigenvalues: NDArray[np.complex128]

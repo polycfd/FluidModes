@@ -116,31 +116,36 @@ def test_spod_accepts_the_largest_overlap_that_leaves_one_new_snapshot() -> None
 
 def test_spod_applies_the_zero_energy_rule_to_pyspod_output() -> None:
     # The noise-free manufactured field contains only two spatial structures, so mode 3 has zero
-    # energy in exact arithmetic. PySPOD returns round-off values instead, whose size relative to
-    # the tolerance depends on the platform; the assertions hold on every platform.
+    # energy in exact arithmetic. PySPOD returns round-off values instead and may itself return such
+    # a mode as NaN; the assertions do not depend on the size of that round-off.
     result = compute_spod(make_spod_case().data, block_size=100, modes=3)
 
     leading = result.eigenvalues[:, 0]
-    assert np.all(np.abs(result.eigenvalues[:, 2]) <= 1e-10 * leading)
-    peak_indices = [5, 12]
-    assert np.isfinite(result.modes[peak_indices, :, :2]).all()
-    tolerance = result.n_blocks * np.finfo(float).eps * leading[:, None]
-    saved = result.modes.shape[2]
-    assert np.array_equal(np.isnan(result.modes).any(axis=1), result.eigenvalues[:, :saved] <= tolerance)
+    assert np.all(result.eigenvalues[:, 2] <= 1e-10 * leading)
+    # Modes 1 and 2 carry real energy at every frequency.
+    assert np.isfinite(result.modes[:, :, :2]).all()
+    # Every saved mode is either entirely NaN or entirely finite, and every mode at or below the
+    # tolerance (16 degrees of freedom, 3 blocks) is NaN.
+    nan_modes = np.isnan(result.modes).all(axis=1)
+    assert np.array_equal(nan_modes, ~np.isfinite(result.modes).all(axis=1))
+    tolerance = 16 * np.finfo(float).eps * leading[:, None]
+    assert np.all(nan_modes[result.eigenvalues[:, :3] <= tolerance])
 
 
 def test_spod_stores_modes_without_energy_as_nan(monkeypatch) -> None:
     # The SPOD rule needs eigenvalues on both sides of its tolerance, which real data cannot
-    # guarantee, so this stand-in for PySPOD returns chosen values. With 3 blocks and a leading
-    # eigenvalue of 1, the tolerance is 3 * eps.
-    tolerance = 3 * np.finfo(float).eps
+    # guarantee, so this stand-in for PySPOD returns chosen values. With 16 degrees of freedom,
+    # 3 blocks, and a leading eigenvalue of 1, the tolerance is max(16, 3) * eps = 16 * eps.
+    tolerance = 16 * np.finfo(float).eps
     eigenvalues = np.array(
         [
             [1.0, 0.5, 0.9 * tolerance],  # below the tolerance: mode 3 has zero energy
             [1.0, 0.5, tolerance],  # at the tolerance: mode 3 has zero energy
             [1.0, 0.5, 1.1 * tolerance],  # above the tolerance: mode 3 is kept
-            [1.0, -1e-17, -2e-17],  # slightly negative round-off: modes 2 and 3 have zero energy
-            [2.0, 1.0, 0.5],  # PySPOD returns mode 2 with NaN values
+            # Negative values: PySPOD 2.0 reports magnitudes, but the rule must not rely on that.
+            [1.0, -1e-17, -2e-17],
+            # PySPOD returns mode 2 with NaN values, as it does for a negative round-off eigenvalue.
+            [2.0, 1.0, 0.5],
         ]
     )
 

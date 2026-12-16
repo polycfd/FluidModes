@@ -91,9 +91,11 @@ def _validate_rank(rank: int, max_rank: int, *, analysis_name: str) -> int:
 
 
 def uniform_time_step(time: NDArray[np.float64], *, analysis_name: str) -> float:
-    """Validate uniform sampling and return the mean snapshot spacing.
+    """Validate uniform sampling and return the snapshot spacing.
 
-    The time step is ``dt = (t[-1] - t[0]) / (n_time - 1)``. Every time value
+    If every time value equals ``t[0] + k * (t[1] - t[0])`` exactly, as for PNG
+    frames at ``k * dt``, the time step is ``t[1] - t[0]``. Otherwise it is the
+    mean spacing ``dt = (t[-1] - t[0]) / (n_time - 1)``, and every time value
     must lie within ``MAX_TIME_GRID_DEVIATION * dt`` of the uniform grid
     ``t[0] + k * dt``. This accepts time values rounded to a few decimals but
     rejects missing or irregularly spaced snapshots. The data are not
@@ -101,6 +103,11 @@ def uniform_time_step(time: NDArray[np.float64], *, analysis_name: str) -> float
     """
     if time.size < 2:
         raise ValueError(f"{analysis_name} requires at least two snapshots.")
+    # Keep an exactly given time step to the last digit; the mean spacing can differ from it by
+    # rounding (for example, (79 * 0.03) / 79 is not 0.03 in floating point).
+    first_step = float(time[1] - time[0])
+    if np.array_equal(time, time[0] + first_step * np.arange(time.size)):
+        return first_step
     time_step = float(time[-1] - time[0]) / (time.size - 1)
     grid = time[0] + time_step * np.arange(time.size)
     deviation = float(np.max(np.abs(time - grid))) / time_step
