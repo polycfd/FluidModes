@@ -25,7 +25,7 @@ public example.
 `reference_pod.py` builds the symmetry-augmented ensemble directly from raw
 `VORTALL` and computes its mean-subtracted economical NumPy SVD.
 `run_fluidmodes.py` invokes
-`fluidmodes pod data/cylinder_pod.csv --output results/pod`; no option disables
+`fluidmodes pod data/cylinder_pod.csv --digits 17 --output results/pod`; no option disables
 the CLI's default temporal-mean subtraction.
 
 ### Compared quantities and result
@@ -49,7 +49,7 @@ the CLI's default temporal-mean subtraction.
 
 `reference_dmd.py` computes textbook exact DMD directly from raw `VORTALL`
 with rank 21. `run_fluidmodes.py` invokes
-`fluidmodes dmd data/cylinder_dmd.csv --rank 21 --output results/dmd`; no
+`fluidmodes dmd data/cylinder_dmd.csv --rank 21 --digits 17 --output results/dmd`; no
 mean-subtraction option is supplied.
 
 ### Compared quantities and result

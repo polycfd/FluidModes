@@ -6,18 +6,30 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.ticker import MaxNLocator
 
+from fluidmodes.field_plots import draw_mode_image
 from fluidmodes.pod import PODResult
 
 
 def plot_energy_spectrum(result: PODResult, path: str | Path) -> None:
-    """Save modal energy fraction versus one-based POD mode number."""
+    """Save modal energy fraction versus one-based POD mode number on a logarithmic axis."""
     figure, axis = plt.subplots()
     mode_numbers = np.arange(1, result.rank + 1)
-    axis.plot(mode_numbers, result.energy_fractions, marker="o")
+    axis.semilogy(mode_numbers, result.energy_fractions, marker="o", markersize=3)
+    # Singular values within numpy.linalg.matrix_rank's tolerance for the analyzed snapshot matrix
+    # cannot be told apart from round-off (for example, the last mode after mean subtraction when
+    # there are at least as many degrees of freedom as snapshots). They do not set the axis range,
+    # which would otherwise span about 30 decades; their values remain in energy.csv.
+    n_dof, n_time = result.modes.shape[0], result.time.size
+    tolerance = max(n_dof, n_time) * np.finfo(float).eps * result.singular_values[0]
+    resolved = result.energy_fractions[result.singular_values > tolerance]
+    axis.set_ylim(0.5 * np.min(resolved), 2.0 * np.max(resolved))
     axis.set_xlabel("Mode number")
     axis.set_ylabel("Modal energy fraction")
-    axis.set_xticks(mode_numbers)
+    # Whole mode numbers only, including for a single mode, and no tick at the nonexistent mode 0.
+    axis.set_xlim(0.5, result.rank + 0.5)
+    axis.xaxis.set_major_locator(MaxNLocator(integer=True, min_n_ticks=1))
     axis.set_title("POD modal energy spectrum")
     figure.tight_layout()
     figure.savefig(path, dpi=150)
@@ -29,10 +41,7 @@ def plot_spatial_mode(result: PODResult, mode_number: int, path: str | Path) -> 
     mode = _spatial_mode(result, mode_number)
     figure, axis = plt.subplots()
     if result.spatial_shape is not None and len(result.spatial_shape) == 2:
-        image = axis.imshow(mode.reshape(result.spatial_shape), origin="lower", aspect="auto")
-        figure.colorbar(image, ax=axis, label="Mode amplitude")
-        axis.set_xlabel("x index")
-        axis.set_ylabel("y index")
+        draw_mode_image(figure, axis, mode, result.spatial_shape)
     else:
         axis.plot(np.arange(mode.size), mode)
         axis.set_xlabel("Degree-of-freedom index")

@@ -58,7 +58,7 @@ following the mathematics and conventions of the original `spod.m`, then runs:
 
 ```bash
 fluidmodes spod examples/turbulent_jet_spod/data/jet_spod.csv \
-    --block-size 256 --overlap 0.5 --modes 2 \
+    --block-size 256 --overlap 0.5 --modes 2 --digits 17 \
     --output examples/turbulent_jet_spod/results/spod
 ```
 
@@ -77,7 +77,7 @@ python examples/turbulent_jet_spod/validate.py
 ```text
 pressure snapshots p[time, x, r]
 ├── reference_spod.py: independent method-of-snapshots SPOD
-└── run_fluidmodes.py: fluidmodes spod --block-size 256 --overlap 0.5 --modes 2
+└── run_fluidmodes.py: fluidmodes spod --block-size 256 --overlap 0.5 --modes 2 --digits 17
          ↓
 compare_results.py: frequency bins, normalized eigenvalue branches, and complex modes
 ```

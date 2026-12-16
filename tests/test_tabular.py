@@ -29,22 +29,27 @@ def test_read_txt_converts_rows_to_snapshot_columns(tmp_path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("reader", "filename", "contents"),
+    ("reader", "filename", "contents", "message"),
     [
-        (read_csv, "invalid.csv", ""),
-        (read_csv, "invalid.csv", "time\n"),
-        (read_csv, "invalid.csv", "time,q1\n"),
-        (read_csv, "invalid.csv", "time,q1\n0.0,not-a-number\n"),
-        (read_csv, "invalid.csv", "time,q1\n0.0,1.0,extra\n"),
-        (read_csv, "invalid.csv", "time,q1\n0.1,1\n0.0,2\n"),
-        (read_txt, "invalid.txt", "time q1\n0.0 not-a-number\n"),
+        (read_csv, "invalid.csv", "", "expected a non-empty header row"),
+        (read_csv, "invalid.csv", "time\n", "expected a time column and at least one state column"),
+        (read_csv, "invalid.csv", "time,,q2\n0.0,1.0,2.0\n", "header labels must be non-empty"),
+        (read_csv, "invalid.csv", "time,q1\n", "expected at least one data row"),
+        (read_csv, "invalid.csv", "time,q1\n0.0,not-a-number\n", "row 2 contains non-numeric data"),
+        (read_csv, "invalid.csv", "time,q1\n0.0,1.0,extra\n", "row 2 has 3 columns; expected 2"),
+        (read_csv, "invalid.csv", "time,q1\n0.0,1.0\n\n0.2,2.0\n", "row 3 has 0 columns; expected 2"),
+        (read_csv, "invalid.csv", "time,q1\n0.1,1\n0.0,2\n", "strictly increasing"),
+        (read_txt, "invalid.txt", "time q1\n0.0 not-a-number\n", "row 2 contains non-numeric data"),
+        (read_txt, "invalid.txt", "time q1\n0.0 1.0\n\n0.2 2.0\n", "row 3 has 0 columns; expected 2"),
     ],
 )
-def test_readers_reject_malformed_input(tmp_path, reader, filename: str, contents: str) -> None:
+def test_readers_reject_malformed_input(
+    tmp_path, reader, filename: str, contents: str, message: str
+) -> None:
     path = tmp_path / filename
     path.write_text(contents)
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=message):
         reader(path)
 
 

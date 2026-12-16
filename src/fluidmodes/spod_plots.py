@@ -7,6 +7,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
+from fluidmodes.field_plots import draw_mode_image
 from fluidmodes.spod import SPODResult, nearest_frequency_index
 
 
@@ -44,10 +45,7 @@ def plot_spatial_mode(
     figure, axes = plt.subplots(1, 2, figsize=(8, 3.5))
     for axis, values, part in zip(axes, (mode.real, mode.imag), ("real", "imaginary"), strict=True):
         if result.spatial_shape is not None and len(result.spatial_shape) == 2:
-            image = axis.imshow(values.reshape(result.spatial_shape), origin="lower", aspect="auto")
-            figure.colorbar(image, ax=axis, label="Mode amplitude")
-            axis.set_xlabel("x index")
-            axis.set_ylabel("y index")
+            draw_mode_image(figure, axis, values, result.spatial_shape)
         else:
             axis.plot(np.arange(values.size), values)
             axis.set_xlabel("Degree-of-freedom index")

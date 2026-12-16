@@ -20,6 +20,12 @@ from fluidmodes.pod import PODResult, compute_pod
 from fluidmodes.spod import SPODResult, compute_spod, nearest_frequency_index
 from fluidmodes.tabular import read_csv, read_txt
 
+# Coordinate columns label the rows of a CSV file: the time column of coefficients.csv and the
+# frequency column of SPOD's eigenvalues.csv. They are written with 15 significant digits, so every
+# value given with up to 15 significant digits is read back unchanged and no round-off digits
+# appear (for example, 3 * 0.1 is written as 0.3). Computed results follow --digits.
+COORDINATE_FORMAT = "%.15g"
+
 
 def build_parser() -> argparse.ArgumentParser:
     """Create the FluidModes argument parser."""
@@ -52,6 +58,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--output", type=Path, default=Path("pod_output"), help="New output directory (default: pod_output)."
     )
     pod_parser.add_argument(
+        "--digits",
+        type=int,
+        default=8,
+        help="Significant digits of computed results in CSV files (1 to 17; default: 8).",
+    )
+    pod_parser.add_argument(
         "--plot-modes", nargs="+", type=int, metavar="MODE", help="One-based mode numbers to plot."
     )
     pod_parser.add_argument(
@@ -73,6 +85,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     dmd_parser.add_argument(
         "--output", type=Path, default=Path("dmd_output"), help="New output directory (default: dmd_output)."
+    )
+    dmd_parser.add_argument(
+        "--digits",
+        type=int,
+        default=8,
+        help="Significant digits of computed results in CSV files (1 to 17; default: 8).",
     )
     dmd_parser.add_argument(
         "--plot-modes", nargs="+", type=int, metavar="MODE", help="One-based mode numbers to plot."
@@ -104,6 +122,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--output", type=Path, default=Path("spod_output"), help="New output directory (default: spod_output)."
     )
     spod_parser.add_argument(
+        "--digits",
+        type=int,
+        default=8,
+        help="Significant digits of computed results in CSV files (1 to 17; default: 8).",
+    )
+    spod_parser.add_argument(
         "--plot-frequency",
         action="append",
         type=float,
@@ -122,9 +146,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the FluidModes command-line interface."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    # Refuse existing results before the input is read or anything is computed.
+    # Refuse existing results and invalid output settings before the input is read.
     if args.output.exists():
         parser.error(f"output directory already exists: {args.output}")
+    # 17 significant digits are enough to read every double back unchanged.
+    if not 1 <= args.digits <= 17:
+        parser.error(f"--digits must be between 1 and 17, but {args.digits} was given.")
     return args.handler(args, parser)
 
 
@@ -138,7 +165,7 @@ def _run_pod(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     _validate_plot_modes(args.plot_modes, result.rank, parser)
     _validate_plot_modes(args.plot_coefficients, result.rank, parser)
     _create_output_directory(args.output, parser)
-    _write_pod_output(result, args.output, args.plot_modes, args.plot_coefficients)
+    _write_pod_output(result, args.output, args.plot_modes, args.plot_coefficients, args.digits)
 
     print(f"DOFs: {result.modes.shape[0]}")
     print(f"Snapshots: {result.time.size}")
@@ -158,12 +185,12 @@ def _run_dmd(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 
     _validate_plot_modes(args.plot_modes, result.rank, parser)
     _create_output_directory(args.output, parser)
-    _write_dmd_output(result, args.output, args.plot_modes)
+    _write_dmd_output(result, args.output, args.plot_modes, args.digits)
 
     print(f"DOFs: {result.modes.shape[0]}")
     print(f"Snapshots: {result.time.size}")
     print(f"Retained DMD modes: {result.rank}")
-    print(f"Time step: {result.time_step:.17g}")
+    print(f"Time step: {result.time_step:.6g}")
     print(f"Temporal mean subtracted: {'yes' if result.mean is not None else 'no'}")
     print(f"Output directory: {args.output}")
     return 0
@@ -195,19 +222,19 @@ def _run_spod(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             if undefined[frequency_index, mode_number - 1]:
                 parser.error(
                     f"SPOD mode {mode_number} has zero energy at frequency "
-                    f"{result.frequencies[frequency_index]:.17g} (nearest to {frequency:.17g}); "
+                    f"{result.frequencies[frequency_index]:.6g} (nearest to {frequency:.6g}); "
                     "its shape is undefined and cannot be plotted."
                 )
     _create_output_directory(args.output, parser)
-    _write_spod_output(result, args.output, args.plot_frequency, args.plot_modes)
+    _write_spod_output(result, args.output, args.plot_frequency, args.plot_modes, args.digits)
 
     print(f"DOFs: {result.modes.shape[1]}")
     print(f"Snapshots: {data.t.size}")
-    print(f"Time step: {result.time_step:.17g}")
+    print(f"Time step: {result.time_step:.6g}")
     print(f"Block size: {result.block_size}")
-    print(f"Overlap fraction: {result.overlap:.17g}")
+    print(f"Overlap fraction: {result.overlap:.6g}")
     print(f"Blocks: {result.n_blocks}")
-    print(f"Frequency resolution: {1.0 / (result.block_size * result.time_step):.17g}")
+    print(f"Frequency resolution: {1.0 / (result.block_size * result.time_step):.6g}")
     print(f"Frequencies: {result.frequencies.size}")
     print(f"Spatial modes saved per frequency: {result.modes.shape[2]}")
     for mode_number, count in enumerate(undefined.sum(axis=0), start=1):
@@ -266,6 +293,7 @@ def _write_pod_output(
     output_directory: Path,
     plot_modes: list[int] | None,
     plot_coefficients: list[int] | None,
+    digits: int,
 ) -> None:
     from fluidmodes.pod_plots import (
         plot_energy_spectrum,
@@ -273,6 +301,7 @@ def _write_pod_output(
         plot_temporal_coefficient,
     )
 
+    result_format = f"%.{digits}g"
     mode_numbers = np.arange(1, result.rank + 1)
     np.savetxt(
         output_directory / "singular_values.csv",
@@ -280,7 +309,7 @@ def _write_pod_output(
         delimiter=",",
         header="mode,singular_value",
         comments="",
-        fmt=["%d", "%.17g"],
+        fmt=["%d", result_format],
     )
     np.savetxt(
         output_directory / "energy.csv",
@@ -288,16 +317,15 @@ def _write_pod_output(
         delimiter=",",
         header="mode,energy_fraction",
         comments="",
-        fmt=["%d", "%.17g"],
+        fmt=["%d", result_format],
     )
-    coefficient_table = np.column_stack((result.time, result.coefficients.T))
     np.savetxt(
         output_directory / "coefficients.csv",
-        coefficient_table,
+        np.column_stack((result.time, result.coefficients.T)),
         delimiter=",",
         header=",".join(("time", *(f"a{number}" for number in mode_numbers))),
         comments="",
-        fmt="%.17g",
+        fmt=[COORDINATE_FORMAT] + result.rank * [result_format],
     )
     np.save(output_directory / "modes.npy", result.modes)
     if result.mean is not None:
@@ -313,7 +341,7 @@ def _write_pod_output(
 
 
 def _write_dmd_output(
-    result: DMDResult, output_directory: Path, plot_modes: list[int] | None
+    result: DMDResult, output_directory: Path, plot_modes: list[int] | None, digits: int
 ) -> None:
     from fluidmodes.dmd_plots import plot_eigenvalues, plot_spatial_mode
 
@@ -340,7 +368,7 @@ def _write_dmd_output(
             "amplitude_magnitude,amplitude_real,amplitude_imag"
         ),
         comments="",
-        fmt=["%d", "%.17g", "%.17g", "%.17g", "%.17g", "%.17g", "%.17g", "%.17g"],
+        fmt=["%d"] + 7 * [f"%.{digits}g"],
     )
     np.save(output_directory / "modes.npy", result.modes)
     np.save(output_directory / "eigenvalues.npy", result.eigenvalues)
@@ -360,6 +388,7 @@ def _write_spod_output(
     output_directory: Path,
     plot_frequencies: list[float] | None,
     plot_modes: list[int] | None,
+    digits: int,
 ) -> None:
     from fluidmodes.spod_plots import plot_eigenvalue_spectrum, plot_spatial_mode
 
@@ -374,7 +403,7 @@ def _write_spod_output(
             )
         ),
         comments="",
-        fmt="%.17g",
+        fmt=[COORDINATE_FORMAT] + result.eigenvalues.shape[1] * [f"%.{digits}g"],
     )
     np.save(output_directory / "eigenvalues.npy", result.eigenvalues)
     np.save(output_directory / "modes.npy", result.modes)
@@ -392,7 +421,7 @@ def _write_spod_output(
                     output_directory / f"mode_{mode_number}_frequency_{frequency_index}.png",
                 )
                 print(
-                    f"Requested plot frequency {frequency:.17g}; selected nearest bin {selected_frequency:.17g}."
+                    f"Requested plot frequency {frequency:.6g}; selected nearest bin {selected_frequency:.6g}."
                 )
 
 
