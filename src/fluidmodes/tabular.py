@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+from array import array
 from pathlib import Path
 from typing import Iterable
 
@@ -20,16 +21,14 @@ def read_csv(path: str | Path) -> SnapshotData:
     """
     source = Path(path)
     with source.open(newline="") as file:
-        rows = list(csv.reader(file))
-    return _snapshot_from_rows(rows, source)
+        return _snapshot_from_rows(csv.reader(file), source)
 
 
 def read_txt(path: str | Path) -> SnapshotData:
     """Read a whitespace table with the same ``time, q1, q2, ...`` layout."""
     source = Path(path)
     with source.open() as file:
-        rows = [line.split() for line in file]
-    return _snapshot_from_rows(rows, source)
+        return _snapshot_from_rows((line.split() for line in file), source)
 
 
 def write_csv(data: SnapshotData, path: str | Path) -> None:
@@ -48,28 +47,33 @@ def write_txt(data: SnapshotData, path: str | Path) -> None:
             file.write(" ".join(row) + "\n")
 
 
-def _snapshot_from_rows(rows: list[list[str]], source: Path) -> SnapshotData:
-    if not rows or not rows[0]:
+def _snapshot_from_rows(rows: Iterable[list[str]], source: Path) -> SnapshotData:
+    row_iterator = iter(rows)
+    header_row = next(row_iterator, None)
+    if not header_row:
         raise ValueError(f"{source}: expected a non-empty header row.")
 
-    header = [entry.strip() for entry in rows[0]]
+    header = [entry.strip() for entry in header_row]
     if len(header) < 2:
         raise ValueError(f"{source}: expected a time column and at least one state column.")
     if any(not entry for entry in header):
         raise ValueError(f"{source}: header labels must be non-empty.")
-    if len(rows) == 1:
-        raise ValueError(f"{source}: expected at least one data row.")
 
-    values: list[list[float]] = []
-    for line_number, row in enumerate(rows[1:], start=2):
+    # Convert row by row into 8-byte doubles: holding every value as a Python string or float
+    # first would take several times the memory of the final matrix.
+    values = array("d")
+    for line_number, row in enumerate(row_iterator, start=2):
         if len(row) != len(header):
             raise ValueError(f"{source}: row {line_number} has {len(row)} columns; expected {len(header)}.")
         try:
-            values.append([float(value) for value in row])
+            values.extend(float(value) for value in row)
         except ValueError as error:
             raise ValueError(f"{source}: row {line_number} contains non-numeric data.") from error
+    if not values:
+        raise ValueError(f"{source}: expected at least one data row.")
 
-    table = np.asarray(values, dtype=float)
+    # Use the doubles in place, without copying them.
+    table = np.frombuffer(values, dtype=float).reshape(-1, len(header))
     # File rows are snapshots; FluidModes stores the same snapshots as columns.
     return SnapshotData(X=table[:, 1:].T, t=table[:, 0], labels=header[1:], time_label=header[0])
 
