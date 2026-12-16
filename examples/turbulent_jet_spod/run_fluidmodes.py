@@ -27,6 +27,7 @@ def main() -> None:
             "--block-size", "256",
             "--overlap", "0.5",
             "--modes", "2",
+            "--digits", "17",
             "--output", str(SPOD_RESULTS.resolve()),
         ],
         check=True,

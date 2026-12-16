@@ -214,8 +214,9 @@ def test_dmd_csv_writes_results_and_reports_raw_data_by_default(tmp_path, capsys
     )
     table = np.atleast_2d(np.loadtxt(output_path / "eigenvalues.csv", delimiter=",", skiprows=1))
     saved_eigenvalues = table[:, 1] + 1j * table[:, 2]
+    # The CSV file holds 8 significant digits; |lambda| is close to 1.
     for expected in case.eigenvalues:
-        assert np.min(np.abs(saved_eigenvalues - expected)) < 1e-10
+        assert np.min(np.abs(saved_eigenvalues - expected)) < 1e-7
     assert np.allclose(np.load(output_path / "eigenvalues.npy"), saved_eigenvalues)
     assert np.load(output_path / "modes.npy").shape == (4, 4)
     assert np.load(output_path / "amplitudes.npy").shape == (4,)
@@ -235,7 +236,7 @@ def test_dmd_csv_with_rounded_time_uses_and_reports_the_mean_spacing(
 
     assert main(["dmd", str(input_path), "--output", str(output_path)]) == 0
 
-    assert f"Time step: {time_step:.17g}" in capsys.readouterr().out
+    assert f"Time step: {time_step:.6g}" in capsys.readouterr().out
     table = np.atleast_2d(np.loadtxt(output_path / "eigenvalues.csv", delimiter=",", skiprows=1))
     angles = np.arctan2(table[:, 2], table[:, 1])
     assert np.allclose(table[:, 4], angles / (2.0 * np.pi * time_step))
@@ -462,3 +463,80 @@ def test_spod_rejects_invalid_settings_and_existing_output(tmp_path) -> None:
     with pytest.raises(SystemExit) as error:
         main(["spod", str(input_path), "--block-size", "100", "--output", str(output_path)])
     assert error.value.code == 2
+
+
+def significant_digits(field: str) -> int:
+    """Count the significant digits of a number written in decimal or exponential form."""
+    mantissa = field.lower().split("e")[0].lstrip("+-").replace(".", "")
+    return len(mantissa.lstrip("0"))
+
+
+def result_fields(path, first_column: int) -> list[str]:
+    """Return the fields of a CSV result file from the given column on, without the header."""
+    lines = path.read_text().splitlines()[1:]
+    return [field for line in lines for field in line.split(",")[first_column:]]
+
+
+@pytest.mark.parametrize("command", ["pod", "dmd", "spod"])
+def test_csv_results_have_eight_significant_digits_by_default(tmp_path, command: str) -> None:
+    case = make_spod_case() if command == "spod" else make_dmd_case()
+    input_path = tmp_path / "snapshots.csv"
+    output_path = tmp_path / "output"
+    write_csv(case.data, input_path)
+    settings = ["--block-size", "100"] if command == "spod" else []
+
+    assert main([command, str(input_path), *settings, "--output", str(output_path)]) == 0
+
+    result_files = {
+        "pod": [("singular_values.csv", 1), ("energy.csv", 1), ("coefficients.csv", 1)],
+        "dmd": [("eigenvalues.csv", 1)],
+        "spod": [("eigenvalues.csv", 0)],
+    }[command]
+    for name, first_column in result_files:
+        assert max(significant_digits(field) for field in result_fields(output_path / name, first_column)) <= 8
+    # The values agree with the exact .npy results to within the rounding to 8 digits.
+    table = np.atleast_2d(np.loadtxt(output_path / result_files[0][0], delimiter=",", skiprows=1))
+    if command == "dmd":
+        exact = np.load(output_path / "eigenvalues.npy")
+        assert np.allclose(table[:, 1], exact.real, rtol=1e-7, atol=0.0)
+        assert np.allclose(table[:, 2], exact.imag, rtol=1e-7, atol=0.0)
+    if command == "spod":
+        assert np.allclose(table[:, 1:], np.load(output_path / "eigenvalues.npy"), rtol=1e-7, atol=0.0)
+
+
+def test_pod_writes_results_with_the_requested_digits_and_the_input_times_exactly(tmp_path) -> None:
+    # Times with 10 significant digits, which rounding to 3 digits would change.
+    data = SnapshotData(X=np.random.default_rng(0).standard_normal((3, 20)), t=0.1234567891 + np.arange(20))
+    input_path = tmp_path / "snapshots.csv"
+    output_path = tmp_path / "pod_output"
+    write_csv(data, input_path)
+
+    assert main(["pod", str(input_path), "--digits", "3", "--output", str(output_path)]) == 0
+
+    for name in ("singular_values.csv", "energy.csv", "coefficients.csv"):
+        assert max(significant_digits(field) for field in result_fields(output_path / name, 1)) <= 3
+    table = np.loadtxt(output_path / "coefficients.csv", delimiter=",", skiprows=1)
+    assert np.array_equal(table[:, 0], read_csv(input_path).t)
+
+
+@pytest.mark.parametrize("digits", ["0", "18"])
+def test_digits_outside_1_to_17_are_rejected_before_the_input_is_read(
+    tmp_path, capsys: pytest.CaptureFixture[str], digits: str
+) -> None:
+    # The input does not exist, so only a check made before reading it can report the setting.
+    with pytest.raises(SystemExit) as error:
+        main(["pod", str(tmp_path / "missing.csv"), "--digits", digits, "--output", str(tmp_path / "out")])
+
+    assert error.value.code == 2
+    assert f"--digits must be between 1 and 17, but {digits} was given" in capsys.readouterr().err
+
+
+def test_dmd_prints_the_time_step_with_six_significant_digits(
+    tmp_path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    input_path = tmp_path / "snapshots.csv"
+    write_csv(SnapshotData(X=make_dmd_case().data.X, t=np.arange(80) * 0.03), input_path)
+
+    assert main(["dmd", str(input_path), "--output", str(tmp_path / "dmd_output")]) == 0
+
+    assert "Time step: 0.03\n" in capsys.readouterr().out

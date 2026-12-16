@@ -22,8 +22,8 @@ def main() -> None:
     for directory in (POD_RESULTS, DMD_RESULTS):
         if directory.exists():
             shutil.rmtree(directory)
-    subprocess.run(["fluidmodes", "pod", str(POD_CSV_PATH.resolve()), "--output", str(POD_RESULTS.resolve())], check=True, cwd=EXAMPLE_DIRECTORY)
-    subprocess.run(["fluidmodes", "dmd", str(DMD_CSV_PATH.resolve()), "--rank", str(DMD_RANK), "--output", str(DMD_RESULTS.resolve())], check=True, cwd=EXAMPLE_DIRECTORY)
+    subprocess.run(["fluidmodes", "pod", str(POD_CSV_PATH.resolve()), "--digits", "17", "--output", str(POD_RESULTS.resolve())], check=True, cwd=EXAMPLE_DIRECTORY)
+    subprocess.run(["fluidmodes", "dmd", str(DMD_CSV_PATH.resolve()), "--rank", str(DMD_RANK), "--digits", "17", "--output", str(DMD_RESULTS.resolve())], check=True, cwd=EXAMPLE_DIRECTORY)
 
 
 if __name__ == "__main__":

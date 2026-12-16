@@ -53,7 +53,7 @@ The independent POD is direct NumPy SVD of `X - mean(X)`; the CLI is:
 
 ```text
 fluidmodes pod examples/experimental_cylinder_piv/data/piv_velocity.csv \
-  --output examples/experimental_cylinder_piv/results/pod
+  --digits 17 --output examples/experimental_cylinder_piv/results/pod
 ```
 
 - Leading-20 maximum singular-value relative error: `1.187e-15`.
@@ -66,7 +66,7 @@ operator, eigenpairs, exact modes), rank 12; the CLI is:
 
 ```text
 fluidmodes dmd examples/experimental_cylinder_piv/data/piv_velocity.csv \
-  --rank 12 --output examples/experimental_cylinder_piv/results/dmd
+  --rank 12 --digits 17 --output examples/experimental_cylinder_piv/results/dmd
 ```
 
 - Maximum matched eigenvalue error: `1.776e-15`.

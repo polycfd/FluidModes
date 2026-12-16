@@ -31,7 +31,7 @@ FluidModes.
 `reference_spod.py` independently forms overlapping Hamming-windowed Welch
 blocks, applies the method of snapshots, and saves the one-sided reference.
 `run_fluidmodes.py` invokes
-`fluidmodes spod data/jet_spod.csv --block-size 256 --overlap 0.5 --modes 2`.
+`fluidmodes spod data/jet_spod.csv --block-size 256 --overlap 0.5 --modes 2 --digits 17`.
 `compare_results.py` then reads the separate reference and CLI output files.
 
 ### Compared quantities and result
@@ -60,5 +60,5 @@ streamwise (`x`) and radial (`r`) coordinates.
 ## Reproducibility
 
 - FluidModes `0.1.0`; PySPOD `2.0.0`; NumPy `1.26.4`; SciPy `1.11.3`.
-- CLI command: `fluidmodes spod examples/turbulent_jet_spod/data/jet_spod.csv --block-size 256 --overlap 0.5 --modes 2 --output examples/turbulent_jet_spod/results/spod`.
+- CLI command: `fluidmodes spod examples/turbulent_jet_spod/data/jet_spod.csv --block-size 256 --overlap 0.5 --modes 2 --digits 17 --output examples/turbulent_jet_spod/results/spod`.
 - Generated CSV: 614.4 MiB; reference cache: 0.7 MiB; FluidModes output: 27.1 MiB; curated plots: 0.3 MiB; public example footprint: 0.3 MiB. The local source clone and all generated working artifacts are excluded by Git.

@@ -50,13 +50,13 @@ vortex-shedding frequency of `St ≈ 0.16`.
 ```text
 POD: symmetry-augmented wake snapshots
 ├── reference_pod.py: independent NumPy SVD
-└── run_fluidmodes.py: fluidmodes pod
+└── run_fluidmodes.py: fluidmodes pod --digits 17
          ↓
 compare_results.py: singular values, energy fractions, modes, and paired subspaces
 
 DMD: raw VORTALL snapshots
 ├── reference_dmd.py: independent rank-21 exact DMD
-└── run_fluidmodes.py: fluidmodes dmd --rank 21
+└── run_fluidmodes.py: fluidmodes dmd --rank 21 --digits 17
          ↓
 compare_results.py: eigenvalues, frequencies, growth rates, and complex modes
 ```
