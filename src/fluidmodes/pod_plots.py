@@ -6,19 +6,27 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.ticker import MaxNLocator
 
 from fluidmodes.field_plots import draw_mode_image
 from fluidmodes.pod import PODResult
 
 
 def plot_energy_spectrum(result: PODResult, path: str | Path) -> None:
-    """Save modal energy fraction versus one-based POD mode number."""
+    """Save modal energy fraction versus one-based POD mode number on a logarithmic axis."""
     figure, axis = plt.subplots()
     mode_numbers = np.arange(1, result.rank + 1)
-    axis.plot(mode_numbers, result.energy_fractions, marker="o")
+    axis.semilogy(mode_numbers, result.energy_fractions, marker="o", markersize=3)
+    # Singular values within numpy.linalg.matrix_rank's tolerance for the analyzed snapshot matrix
+    # are round-off (for example, the last mode after mean subtraction). They do not set the axis
+    # range, which would otherwise span about 30 decades; their values remain in energy.csv.
+    n_dof, n_time = result.modes.shape[0], result.time.size
+    tolerance = max(n_dof, n_time) * np.finfo(float).eps * result.singular_values[0]
+    resolved = result.energy_fractions[result.singular_values > tolerance]
+    axis.set_ylim(0.5 * np.min(resolved), 2.0 * np.max(resolved))
     axis.set_xlabel("Mode number")
     axis.set_ylabel("Modal energy fraction")
-    axis.set_xticks(mode_numbers)
+    axis.xaxis.set_major_locator(MaxNLocator(integer=True))
     axis.set_title("POD modal energy spectrum")
     figure.tight_layout()
     figure.savefig(path, dpi=150)

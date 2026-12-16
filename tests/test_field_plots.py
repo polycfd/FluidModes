@@ -1,7 +1,5 @@
-import matplotlib.pyplot as plt
 import numpy as np
 import pytest
-from matplotlib.figure import Figure
 
 from fluidmodes.dmd import DMDResult
 from fluidmodes.dmd_plots import plot_spatial_mode as plot_dmd_mode
@@ -14,24 +12,6 @@ from fluidmodes.spod_plots import plot_spatial_mode as plot_spod_mode
 # would show; the largest magnitude is 800.
 SHAPE = (20, 80)
 VALUES = np.arange(1600.0) - 800.0
-
-
-@pytest.fixture
-def figures(monkeypatch):
-    """Collect the figures that the plotting functions close after saving, and close them later."""
-    collected: list[Figure] = []
-    close = plt.close
-
-    def keep_figure_open(figure=None) -> None:
-        if isinstance(figure, Figure):
-            collected.append(figure)
-        else:
-            close(figure)  # for example close("all"), which pyplot calls when it selects its backend
-
-    monkeypatch.setattr(plt, "close", keep_figure_open)
-    yield collected
-    for figure in collected:
-        close(figure)
 
 
 def drawn_images(figure) -> list:
