@@ -584,3 +584,104 @@ def test_spod_prints_its_summary_numbers_with_six_significant_digits(
     output = capsys.readouterr().out
     assert "Frequency resolution: 1.04167\n" in output
     assert "Requested plot frequency 5.1; selected nearest bin 5.20833." in output
+
+
+def write_grid_table(path, *, n_time: int, noise: float) -> None:
+    """Write a table of 4 x 6 fields, row by row, with a wave travelling along row 0 only.
+
+    The wave has a frequency of 0.5 at a time step of 0.1; ``noise`` adds a fixed-seed random
+    field everywhere, so that the snapshot matrix has full rank.
+    """
+    t = np.arange(n_time) * 0.1
+    fields = noise * np.random.default_rng(0).standard_normal((n_time, 4, 6))
+    fields[:, 0, :] += np.sin(2.0 * np.pi * (np.arange(6) / 6.0 - 0.5 * t[:, None]))
+    write_csv(SnapshotData(X=fields.reshape(n_time, -1).T, t=t), path)
+
+
+def drawn_images(figures) -> list:
+    return [image for figure in figures for axis in figure.axes for image in axis.get_images()]
+
+
+def test_grid_shape_plots_pod_modes_of_a_table_as_upright_images(tmp_path, figures) -> None:
+    input_path = tmp_path / "grid.csv"
+    output_path = tmp_path / "pod_output"
+    write_grid_table(input_path, n_time=40, noise=0.0)
+    settings = ["--grid-shape", "4", "6", "--rank", "2", "--plot-modes", "1"]
+
+    assert main(["pod", str(input_path), *settings, "--output", str(output_path)]) == 0
+
+    (image,) = drawn_images(figures)
+    mode = np.load(output_path / "modes.npy")[:, 0]
+    assert image.origin == "upper"
+    assert np.array_equal(image.get_array(), mode.reshape(4, 6))
+    # Only row 0 of the fields varies, so the mode is drawn in the top row of the image.
+    drawn = np.abs(image.get_array())
+    assert drawn[0].max() > 0.1
+    assert drawn[1:].max() <= 1e-12 * drawn[0].max()
+
+
+@pytest.mark.parametrize(
+    "command",
+    [["dmd", "--rank", "2", "--plot-modes", "1"], ["spod", "--block-size", "20", "--plot-frequency", "0.5"]],
+)
+def test_grid_shape_plots_dmd_and_spod_modes_of_a_table_as_images(tmp_path, figures, command: list[str]) -> None:
+    input_path = tmp_path / "grid.csv"
+    write_grid_table(input_path, n_time=80, noise=0.01)
+
+    assert main([command[0], str(input_path), *command[1:], "--grid-shape", "4", "6", "--output", str(tmp_path / "out")]) == 0
+
+    images = drawn_images(figures)
+    assert len(images) == 2  # real and imaginary part
+    assert all(image.origin == "upper" and image.get_array().shape == (4, 6) for image in images)
+
+
+def test_grid_shape_leaves_spod_results_unchanged(tmp_path) -> None:
+    # SPOD is the only analysis that passes the grid to its backend.
+    input_path = tmp_path / "grid.csv"
+    write_grid_table(input_path, n_time=80, noise=0.01)
+    for name, extra in (("flat", []), ("grid", ["--grid-shape", "4", "6"])):
+        assert main(["spod", str(input_path), "--block-size", "20", "--modes", "2", *extra, "--output", str(tmp_path / name)]) == 0
+
+    for name in ("eigenvalues.npy", "modes.npy"):
+        flat, grid = np.load(tmp_path / "flat" / name), np.load(tmp_path / "grid" / name)
+        assert np.allclose(grid, flat, rtol=1e-12, atol=1e-14 * np.max(np.abs(flat)))
+
+
+def test_grid_shape_must_match_the_number_of_table_columns(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:
+    input_path = tmp_path / "grid.csv"
+    output_path = tmp_path / "pod_output"
+    write_grid_table(input_path, n_time=40, noise=0.0)
+
+    with pytest.raises(SystemExit) as error:
+        main(["pod", str(input_path), "--grid-shape", "4", "5", "--output", str(output_path)])
+
+    assert error.value.code == 2
+    assert "--grid-shape 4 5 gives 20 grid points, but the table has 24 data columns." in capsys.readouterr().err
+    assert not output_path.exists()
+
+
+@pytest.mark.parametrize("grid_shape", [["0", "24"], ["-4", "-6"]])
+def test_grid_shape_needs_positive_integers_before_the_input_is_read(
+    tmp_path, capsys: pytest.CaptureFixture[str], grid_shape: list[str]
+) -> None:
+    # The input does not exist, so only a check made before reading it can report the setting.
+    with pytest.raises(SystemExit) as error:
+        main(["pod", str(tmp_path / "missing.csv"), "--grid-shape", *grid_shape, "--output", str(tmp_path / "out")])
+
+    assert error.value.code == 2
+    expected = f"--grid-shape needs two positive integers, but {grid_shape[0]} {grid_shape[1]} was given."
+    assert expected in capsys.readouterr().err
+
+
+def test_grid_shape_is_rejected_for_png_input(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:
+    paths = []
+    for index in range(3):
+        path = tmp_path / f"frame_{index}.png"
+        Image.fromarray(np.full((2, 3), 10 * index, dtype=np.uint8), mode="L").save(path)
+        paths.append(str(path))
+
+    with pytest.raises(SystemExit) as error:
+        main(["pod", *paths, "--dt", "0.1", "--grid-shape", "2", "3", "--output", str(tmp_path / "out")])
+
+    assert error.value.code == 2
+    assert "--grid-shape is only valid for CSV/TXT input; PNG frames carry their own size." in capsys.readouterr().err

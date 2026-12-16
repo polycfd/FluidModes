@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from fluidmodes import __version__
 from fluidmodes.dmd import DMDResult, compute_dmd
 from fluidmodes.images import read_png_sequence
 from fluidmodes.pod import PODResult, compute_pod
+from fluidmodes.snapshots import SnapshotData
 from fluidmodes.spod import SPODResult, compute_spod, nearest_frequency_index
 from fluidmodes.tabular import read_csv, read_txt
 
@@ -40,6 +42,16 @@ def build_parser() -> argparse.ArgumentParser:
     pod_parser.add_argument("inputs", nargs="+", type=Path, help="One CSV/TXT file or PNG frames.")
     pod_parser.add_argument("--rank", type=int, help="Number of POD modes to retain.")
     pod_parser.add_argument("--dt", type=float, help="Frame time step, required for PNG input.")
+    pod_parser.add_argument(
+        "--grid-shape",
+        nargs=2,
+        type=int,
+        metavar=("NY", "NX"),
+        help=(
+            "Grid size of the fields in a CSV/TXT table: NY rows of NX points, written row by "
+            "row. Modes are then plotted as images, with row 0 at the top."
+        ),
+    )
     mean_group = pod_parser.add_mutually_exclusive_group()
     mean_group.add_argument(
         "--subtract-mean",
@@ -79,6 +91,16 @@ def build_parser() -> argparse.ArgumentParser:
     dmd_parser.add_argument("--rank", type=int, help="SVD truncation rank for exact DMD.")
     dmd_parser.add_argument("--dt", type=float, help="Frame time step, required for PNG input.")
     dmd_parser.add_argument(
+        "--grid-shape",
+        nargs=2,
+        type=int,
+        metavar=("NY", "NX"),
+        help=(
+            "Grid size of the fields in a CSV/TXT table: NY rows of NX points, written row by "
+            "row. Modes are then plotted as images, with row 0 at the top."
+        ),
+    )
+    dmd_parser.add_argument(
         "--subtract-mean",
         action="store_true",
         help="Subtract the temporal mean before DMD (disabled by default).",
@@ -112,6 +134,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--modes", type=int, default=1, help="Leading SPOD spatial modes saved at each frequency (default: 1)."
     )
     spod_parser.add_argument("--dt", type=float, help="Frame time step, required for PNG input.")
+    spod_parser.add_argument(
+        "--grid-shape",
+        nargs=2,
+        type=int,
+        metavar=("NY", "NX"),
+        help=(
+            "Grid size of the fields in a CSV/TXT table: NY rows of NX points, written row by "
+            "row. Modes are then plotted as images, with row 0 at the top."
+        ),
+    )
     spod_parser.add_argument(
         "--no-subtract-mean",
         dest="subtract_mean",
@@ -152,6 +184,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     # 17 significant digits are enough to read every double back unchanged.
     if not 1 <= args.digits <= 17:
         parser.error(f"--digits must be between 1 and 17, but {args.digits} was given.")
+    if args.grid_shape is not None and min(args.grid_shape) < 1:
+        n_y, n_x = args.grid_shape
+        parser.error(f"--grid-shape needs two positive integers, but {n_y} {n_x} was given.")
     return args.handler(args, parser)
 
 
@@ -265,20 +300,38 @@ def _read_input(args: argparse.Namespace, parser: argparse.ArgumentParser, analy
                 parser.error(f"{analysis_name} CSV input requires exactly one file.")
             if args.dt is not None:
                 parser.error("--dt is only valid for PNG input.")
-            return read_csv(args.inputs[0])
+            return _with_grid_shape(read_csv(args.inputs[0]), args.grid_shape, parser)
         if suffixes == {".txt"}:
             if len(args.inputs) != 1:
                 parser.error(f"{analysis_name} TXT input requires exactly one file.")
             if args.dt is not None:
                 parser.error("--dt is only valid for PNG input.")
-            return read_txt(args.inputs[0])
+            return _with_grid_shape(read_txt(args.inputs[0]), args.grid_shape, parser)
         if suffixes == {".png"}:
             if args.dt is None:
                 parser.error(f"PNG {analysis_name} input requires --dt.")
+            if args.grid_shape is not None:
+                parser.error("--grid-shape is only valid for CSV/TXT input; PNG frames carry their own size.")
             return read_png_sequence(args.inputs, dt=args.dt)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     parser.error(f"{analysis_name} input must be one CSV/TXT file or only PNG frames.")
+
+
+def _with_grid_shape(
+    data: SnapshotData, grid_shape: list[int] | None, parser: argparse.ArgumentParser
+) -> SnapshotData:
+    """Attach the grid size given with --grid-shape to table data, so that modes are plotted as images."""
+    if grid_shape is None:
+        return data
+    n_y, n_x = grid_shape
+    n_columns = data.X.shape[0]
+    if n_y * n_x != n_columns:
+        parser.error(
+            f"--grid-shape {n_y} {n_x} gives {n_y * n_x} grid points, but the table has "
+            f"{n_columns} data columns."
+        )
+    return dataclasses.replace(data, spatial_shape=(n_y, n_x))
 
 
 def _validate_plot_modes(
