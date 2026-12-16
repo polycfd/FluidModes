@@ -123,6 +123,12 @@ def compute_spod(
                 module="pyspod.spod.standard",
             )
             model = Standard(params=params, weights=None, comm=None).fit([backend_data])
+        # The settings were validated with FluidModes' block count; PySPOD must have used the same.
+        if model.n_blocks != n_blocks:
+            raise RuntimeError(
+                f"PySPOD used {model.n_blocks} blocks, but FluidModes expected {n_blocks}; "
+                "their block-count calculations disagree."
+            )
 
         frequencies = np.asarray(model.freq, dtype=float)
         eigenvalues = np.asarray(model.eigs, dtype=float)
@@ -147,7 +153,9 @@ def compute_spod(
 
 def _compute_n_blocks(n_snapshots: int, block_size: int, overlap: float) -> int:
     """Return the number of Welch blocks for validated integer block_size and float overlap."""
-    n_overlap = int(np.ceil(block_size * overlap))
+    # Repeat PySPOD's percent-based expression for the shared snapshots, so that both always agree:
+    # in floating point, ceil(block_size * overlap) can round differently (block 20, overlap 0.55).
+    n_overlap = int(np.ceil(block_size * (100.0 * overlap) / 100))
     return (n_snapshots - n_overlap) // (block_size - n_overlap)
 
 

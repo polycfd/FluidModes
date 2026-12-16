@@ -81,6 +81,34 @@ def test_spod_rejects_nonuniform_time_and_invalid_spectral_settings() -> None:
             compute_spod(case.data, block_size=100, modes=modes)  # type: ignore[arg-type]
 
 
+def test_spod_block_count_matches_the_blocks_pyspod_uses() -> None:
+    # 20 * 0.55 is 11.0, but PySPOD's 20 * 55.00000000000001 / 100 is 11.000000000000002, so
+    # consecutive blocks share 12 snapshots: (100 - 12) // (20 - 12) = 11 blocks.
+    data = SnapshotData(X=np.random.default_rng(0).standard_normal((5, 100)), t=np.arange(100) * 0.1)
+
+    result = compute_spod(data, block_size=20, overlap=0.55)
+
+    assert result.n_blocks == 11
+    assert result.eigenvalues.shape[1] == 11
+
+
+def test_spod_rejects_settings_that_give_pyspod_only_one_block() -> None:
+    # 150 * 0.34 is 51.00000000000001 (52 shared snapshots, 2 blocks), but PySPOD's
+    # 150 * 34.0 / 100 is 51.0 (51 shared snapshots, 1 block).
+    data = SnapshotData(X=np.random.default_rng(0).standard_normal((5, 248)), t=np.arange(248) * 0.1)
+
+    with pytest.raises(ValueError, match="at least two blocks"):
+        compute_spod(data, block_size=150, overlap=0.34)
+
+
+def test_spod_stops_if_pyspod_uses_a_different_number_of_blocks(monkeypatch) -> None:
+    # PySPOD uses 7 blocks of 50 snapshots for the 200 manufactured snapshots.
+    monkeypatch.setattr(spod_module, "_compute_n_blocks", lambda n_snapshots, block_size, overlap: 2)
+
+    with pytest.raises(RuntimeError, match="block-count calculations disagree"):
+        compute_spod(make_spod_case().data, block_size=50)
+
+
 def test_spod_passes_time_first_data_and_explicit_settings_to_pyspod(
     monkeypatch,
 ) -> None:
@@ -95,6 +123,7 @@ def test_spod_passes_time_first_data_and_explicit_settings_to_pyspod(
 
         def fit(self, snapshots):
             captured["snapshots"] = snapshots
+            self.n_blocks = 2  # 200 snapshots, blocks of 100 sharing 25 snapshots
             self.freq = np.array([0.0])
             self.eigs = np.array([[1.0]])
             return self
