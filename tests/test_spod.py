@@ -114,18 +114,67 @@ def test_spod_accepts_the_largest_overlap_that_leaves_one_new_snapshot() -> None
     assert result.n_blocks == result.eigenvalues.shape[1] == 197
 
 
-def test_spod_stores_zero_energy_modes_as_nan() -> None:
-    case = make_spod_case()
-    # The noise-free manufactured field contains only two spatial structures, so a third mode has
-    # no energy at any frequency.
-    result = compute_spod(case.data, block_size=100, modes=3)
+def test_spod_applies_the_zero_energy_rule_to_pyspod_output() -> None:
+    # The noise-free manufactured field contains only two spatial structures, so mode 3 has zero
+    # energy in exact arithmetic. PySPOD returns round-off values instead, whose size relative to
+    # the tolerance depends on the platform; the assertions hold on every platform.
+    result = compute_spod(make_spod_case().data, block_size=100, modes=3)
 
-    assert np.isnan(result.modes[:, :, 2]).all()
+    leading = result.eigenvalues[:, 0]
+    assert np.all(np.abs(result.eigenvalues[:, 2]) <= 1e-10 * leading)
     peak_indices = [5, 12]
     assert np.isfinite(result.modes[peak_indices, :, :2]).all()
-    # The eigenvalues are kept as computed, including the round-off-level ones of mode 3.
-    assert np.isfinite(result.eigenvalues).all()
-    assert np.array_equal(result.eigenvalues, compute_spod(case.data, block_size=100).eigenvalues)
+    tolerance = result.n_blocks * np.finfo(float).eps * leading[:, None]
+    saved = result.modes.shape[2]
+    assert np.array_equal(np.isnan(result.modes).any(axis=1), result.eigenvalues[:, :saved] <= tolerance)
+
+
+def test_spod_stores_modes_without_energy_as_nan(monkeypatch) -> None:
+    # The SPOD rule needs eigenvalues on both sides of its tolerance, which real data cannot
+    # guarantee, so this stand-in for PySPOD returns chosen values. With 3 blocks and a leading
+    # eigenvalue of 1, the tolerance is 3 * eps.
+    tolerance = 3 * np.finfo(float).eps
+    eigenvalues = np.array(
+        [
+            [1.0, 0.5, 0.9 * tolerance],  # below the tolerance: mode 3 has zero energy
+            [1.0, 0.5, tolerance],  # at the tolerance: mode 3 has zero energy
+            [1.0, 0.5, 1.1 * tolerance],  # above the tolerance: mode 3 is kept
+            [1.0, -1e-17, -2e-17],  # slightly negative round-off: modes 2 and 3 have zero energy
+            [2.0, 1.0, 0.5],  # PySPOD returns mode 2 with NaN values
+        ]
+    )
+
+    class ChosenOutputStandard:
+        def __init__(self, *, params, weights, comm) -> None:
+            pass
+
+        def fit(self, snapshots):
+            self.n_blocks = 3  # 200 snapshots, blocks of 100 sharing 50 snapshots
+            self.freq = np.arange(5.0)
+            self.eigs = eigenvalues.copy()
+            return self
+
+        def get_modes_at_freq(self, frequency_index: int) -> np.ndarray:
+            modes = np.ones((16, 3), dtype=complex)
+            if frequency_index == 4:
+                modes[:, 1] = np.nan
+            return modes
+
+    monkeypatch.setattr(spod_module, "Standard", ChosenOutputStandard)
+    result = compute_spod(make_spod_case().data, block_size=100, modes=3)
+
+    expected = np.array(
+        [
+            [False, False, True],
+            [False, False, True],
+            [False, False, False],
+            [False, True, True],
+            [False, True, False],
+        ]
+    )
+    assert np.array_equal(np.isnan(result.modes).all(axis=1), expected)
+    assert np.array_equal(np.isfinite(result.modes).all(axis=1), ~expected)
+    assert np.array_equal(result.eigenvalues, eigenvalues)
 
 
 def test_spod_rejects_more_modes_than_degrees_of_freedom() -> None:

@@ -7,6 +7,7 @@ from fluidmodes import __version__
 from fluidmodes.cli import main
 from fluidmodes.pod import compute_pod
 from fluidmodes.snapshots import SnapshotData
+from fluidmodes.spod import SPODResult
 from fluidmodes.tabular import read_csv, write_csv, write_txt
 from manufactured import make_dmd_case, make_spod_case
 
@@ -403,35 +404,40 @@ def test_spod_png_requires_dt_and_runs_on_manufactured_frames(tmp_path) -> None:
 
 
 def test_spod_reports_zero_energy_modes_and_refuses_to_plot_them(
-    tmp_path, capsys: pytest.CaptureFixture[str]
+    tmp_path, capsys: pytest.CaptureFixture[str], monkeypatch
 ) -> None:
-    # The noise-free manufactured field contains only two spatial structures, so mode 3 has no energy.
+    # The reporting and the plot refusal are FluidModes' own logic, so they are tested with a chosen
+    # SPOD result: mode 3 has zero energy (NaN) at frequencies 0 and 2, but not at frequency 1.
+    modes = np.ones((3, 16, 3), dtype=complex)
+    modes[[0, 2], :, 2] = np.nan
+    chosen_result = SPODResult(
+        frequencies=np.array([0.0, 1.0, 2.0]),
+        eigenvalues=np.ones((3, 3)),
+        modes=modes,
+        block_size=100,
+        overlap=0.5,
+        n_blocks=3,
+        time_step=0.01,
+        mean=None,
+        spatial_shape=None,
+    )
+    monkeypatch.setattr(cli_module, "compute_spod", lambda data, **settings: chosen_result)
     input_path = tmp_path / "snapshots.csv"
     write_csv(make_spod_case().data, input_path)
-    settings = ["--block-size", "100", "--modes", "3"]
 
-    output_path = tmp_path / "spod_output"
-    assert main(["spod", str(input_path), *settings, "--output", str(output_path)]) == 0
-    assert "Zero-energy mode 3 (saved as NaN): 51 of 51 frequencies" in capsys.readouterr().out
+    def run_spod(output_name: str, *plot_options: str) -> int:
+        settings = ["--block-size", "100", "--modes", "3", *plot_options]
+        return main(["spod", str(input_path), *settings, "--output", str(tmp_path / output_name)])
 
-    refused_path = tmp_path / "refused_output"
+    assert run_spod("spod_output", "--plot-frequency", "1", "--plot-modes", "3") == 0
+    assert "Zero-energy mode 3 (saved as NaN): 2 of 3 frequencies" in capsys.readouterr().out
+    assert (tmp_path / "spod_output" / "mode_3_frequency_1.png").is_file()
+
     with pytest.raises(SystemExit) as error:
-        main(
-            [
-                "spod",
-                str(input_path),
-                *settings,
-                "--plot-frequency",
-                "5",
-                "--plot-modes",
-                "3",
-                "--output",
-                str(refused_path),
-            ]
-        )
+        run_spod("refused_output", "--plot-frequency", "2", "--plot-modes", "3")
     assert error.value.code == 2
-    assert "SPOD mode 3 has zero energy at frequency 5 (nearest to 5)" in capsys.readouterr().err
-    assert not refused_path.exists()
+    assert "SPOD mode 3 has zero energy at frequency 2 (nearest to 2)" in capsys.readouterr().err
+    assert not (tmp_path / "refused_output").exists()
 
 
 def test_spod_rejects_invalid_settings_and_existing_output(tmp_path) -> None:
