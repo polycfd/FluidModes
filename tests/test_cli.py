@@ -2,6 +2,7 @@ import pytest
 import numpy as np
 from PIL import Image
 
+import fluidmodes.cli as cli_module
 from fluidmodes import __version__
 from fluidmodes.cli import main
 from fluidmodes.pod import compute_pod
@@ -121,6 +122,41 @@ def test_pod_png_requires_dt_and_writes_requested_plots(tmp_path) -> None:
     ) == 0
     assert (output_path / "mode_1.png").is_file()
     assert (output_path / "coefficient_1.png").is_file()
+
+
+@pytest.mark.parametrize("command", [["pod"], ["dmd"], ["spod", "--block-size", "4"]])
+def test_existing_output_directory_is_refused_before_the_input_is_read(
+    tmp_path, capsys: pytest.CaptureFixture[str], command: list[str]
+) -> None:
+    output_path = tmp_path / "existing_output"
+    output_path.mkdir()
+    # The input does not exist, so only a check made before reading it can report the output directory.
+    missing_input = tmp_path / "missing.csv"
+
+    with pytest.raises(SystemExit) as error:
+        main([command[0], str(missing_input), *command[1:], "--output", str(output_path)])
+
+    assert error.value.code == 2
+    assert "output directory already exists" in capsys.readouterr().err
+
+
+def test_output_directory_created_during_the_analysis_is_refused(
+    tmp_path, capsys: pytest.CaptureFixture[str], monkeypatch
+) -> None:
+    input_path = tmp_path / "snapshots.csv"
+    output_path = tmp_path / "pod_output"
+    write_csv(make_dmd_case().data, input_path)
+
+    def compute_pod_while_another_program_creates_the_output(*args, **kwargs):
+        output_path.mkdir()
+        return compute_pod(*args, **kwargs)
+
+    monkeypatch.setattr(cli_module, "compute_pod", compute_pod_while_another_program_creates_the_output)
+    with pytest.raises(SystemExit) as error:
+        main(["pod", str(input_path), "--output", str(output_path)])
+
+    assert error.value.code == 2
+    assert "output directory already exists" in capsys.readouterr().err
 
 
 def test_pod_rejects_constant_data(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:

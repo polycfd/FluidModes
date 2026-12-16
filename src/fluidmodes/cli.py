@@ -122,10 +122,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the FluidModes command-line interface."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command is not None:
-        return args.handler(args, parser)
-    parser.print_help()
-    return 1
+    if args.command is None:
+        parser.print_help()
+        return 1
+    # Refuse existing results before the input is read or anything is computed.
+    if args.output.exists():
+        parser.error(f"output directory already exists: {args.output}")
+    return args.handler(args, parser)
 
 
 def _run_pod(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -137,9 +140,7 @@ def _run_pod(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 
     _validate_plot_modes(args.plot_modes, result.rank, parser)
     _validate_plot_modes(args.plot_coefficients, result.rank, parser)
-    if args.output.exists():
-        parser.error(f"output directory already exists: {args.output}")
-    args.output.mkdir(parents=True)
+    _create_output_directory(args.output, parser)
     _write_pod_output(result, args.output, args.plot_modes, args.plot_coefficients)
 
     print(f"DOFs: {result.modes.shape[0]}")
@@ -159,9 +160,7 @@ def _run_dmd(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         parser.error(str(error))
 
     _validate_plot_modes(args.plot_modes, result.rank, parser)
-    if args.output.exists():
-        parser.error(f"output directory already exists: {args.output}")
-    args.output.mkdir(parents=True)
+    _create_output_directory(args.output, parser)
     _write_dmd_output(result, args.output, args.plot_modes)
 
     print(f"DOFs: {result.modes.shape[0]}")
@@ -202,9 +201,7 @@ def _run_spod(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
                     f"{result.frequencies[frequency_index]:.17g} (nearest to {frequency:.17g}); "
                     "its shape is undefined and cannot be plotted."
                 )
-    if args.output.exists():
-        parser.error(f"output directory already exists: {args.output}")
-    args.output.mkdir(parents=True)
+    _create_output_directory(args.output, parser)
     _write_spod_output(result, args.output, args.plot_frequency, args.plot_modes)
 
     print(f"DOFs: {result.modes.shape[1]}")
@@ -225,6 +222,15 @@ def _run_spod(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     print(f"Long-time mean subtracted: {'yes' if result.mean is not None else 'no'}")
     print(f"Output directory: {args.output}")
     return 0
+
+
+def _create_output_directory(output: Path, parser: argparse.ArgumentParser) -> None:
+    """Create the output directory, whose absence main() checked before the analysis."""
+    try:
+        output.mkdir(parents=True)
+    except FileExistsError:
+        # Created by another program while the analysis was running.
+        parser.error(f"output directory already exists: {output}")
 
 
 def _read_input(args: argparse.Namespace, parser: argparse.ArgumentParser, analysis_name: str):
