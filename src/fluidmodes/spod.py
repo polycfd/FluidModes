@@ -49,7 +49,7 @@ def compute_spod(
 ) -> SPODResult:
     """Compute one-sided standard SPOD of uniformly sampled real snapshots.
 
-    ``block_size`` is the number of snapshots in each Welch block, giving
+    ``block_size`` is the even number of snapshots in each Welch block, giving
     frequency resolution ``1 / (block_size * dt)``. A Hamming window reduces
     block-edge leakage. FluidModes analyzes fluctuations about the long-time
     mean by default. It converts its column-per-snapshot ``X[n_dof, n_time]``
@@ -166,6 +166,14 @@ def _validate_spectral_settings(
         raise ValueError("SPOD block size must be an integer.")
     if block_size < 4:
         raise ValueError("SPOD block size must be at least 4 snapshots.")
+    # For real data, PySPOD 2.0 doubles the eigenvalues at every frequency except the first and the
+    # last. For an odd block size, the last frequency lies below the Nyquist frequency and has a
+    # negative-frequency counterpart, so it should be doubled as well.
+    if block_size % 2:
+        raise ValueError(
+            f"SPOD block size must be even, but {block_size} was given: for odd block sizes, PySPOD "
+            "scales the eigenvalues at the highest resolved frequency incorrectly."
+        )
     if block_size > n_snapshots:
         raise ValueError("SPOD block size must not exceed the available number of snapshots.")
     if not isinstance(overlap, (int, float, np.integer, np.floating)) or isinstance(overlap, (bool, np.bool_)):

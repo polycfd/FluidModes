@@ -82,7 +82,7 @@ def build_parser() -> argparse.ArgumentParser:
     spod_parser = subparsers.add_parser("spod", help="Run standard batch SPOD analysis.")
     spod_parser.add_argument("inputs", nargs="+", type=Path, help="One CSV/TXT file or PNG frames.")
     spod_parser.add_argument(
-        "--block-size", required=True, type=int, help="Snapshots per SPOD block."
+        "--block-size", required=True, type=int, help="Snapshots per SPOD block (even, at least 4)."
     )
     spod_parser.add_argument(
         "--overlap",

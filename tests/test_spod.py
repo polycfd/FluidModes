@@ -68,9 +68,11 @@ def test_spod_rejects_nonuniform_time_and_invalid_spectral_settings() -> None:
     with pytest.raises(ValueError, match="uniformly sampled"):
         compute_spod(nonuniform, block_size=4)
 
-    for block_size in (3, 201, 4.5, True):
+    for block_size in (3, 202, 4.5, True):
         with pytest.raises(ValueError, match="block size"):
             compute_spod(case.data, block_size=block_size)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="block size must be even"):
+        compute_spod(case.data, block_size=99)
     for overlap in (-0.1, 1.0, float("nan"), True):
         with pytest.raises(ValueError, match="overlap"):
             compute_spod(case.data, block_size=100, overlap=overlap)  # type: ignore[arg-type]
