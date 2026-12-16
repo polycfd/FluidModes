@@ -27,9 +27,15 @@ def test_help_commands_succeed(arguments: list[str], capsys: pytest.CaptureFixtu
     assert "usage: fluidmodes" in capsys.readouterr().out
 
 
-def test_no_command_prints_help_and_fails(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main([]) == 1
-    assert "usage: fluidmodes" in capsys.readouterr().out
+def test_no_command_is_a_usage_error(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as error:
+        main([])
+
+    assert error.value.code == 2
+    captured = capsys.readouterr()
+    assert "usage: fluidmodes" in captured.err
+    assert "the following arguments are required: command" in captured.err
+    assert captured.out == ""
 
 
 def test_version_succeeds(capsys: pytest.CaptureFixture[str]) -> None:

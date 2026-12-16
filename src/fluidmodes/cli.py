@@ -29,7 +29,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
 
-    subparsers = parser.add_subparsers(dest="command")
+    subparsers = parser.add_subparsers(dest="command", required=True)
     pod_parser = subparsers.add_parser("pod", help="Run POD analysis.")
     pod_parser.add_argument("inputs", nargs="+", type=Path, help="One CSV/TXT file or PNG frames.")
     pod_parser.add_argument("--rank", type=int, help="Number of POD modes to retain.")
@@ -122,9 +122,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the FluidModes command-line interface."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command is None:
-        parser.print_help()
-        return 1
     # Refuse existing results before the input is read or anything is computed.
     if args.output.exists():
         parser.error(f"output directory already exists: {args.output}")
