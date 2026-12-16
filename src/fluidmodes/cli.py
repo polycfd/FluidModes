@@ -164,11 +164,10 @@ def _run_dmd(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     args.output.mkdir(parents=True)
     _write_dmd_output(result, args.output, args.plot_modes)
 
-    time_step = result.time[1] - result.time[0]
     print(f"DOFs: {result.modes.shape[0]}")
     print(f"Snapshots: {result.time.size}")
     print(f"Retained DMD modes: {result.rank}")
-    print(f"Time step: {time_step:.17g}")
+    print(f"Time step: {result.time_step:.17g}")
     print(f"Temporal mean subtracted: {'yes' if result.mean is not None else 'no'}")
     print(f"Output directory: {args.output}")
     return 0

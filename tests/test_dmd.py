@@ -38,6 +38,7 @@ def test_dmd_recovers_the_manufactured_linear_dynamics() -> None:
     matched_indices = match_eigenvalues(result.eigenvalues, expected_eigenvalues)
 
     assert result.rank == 4
+    assert result.time_step == case.time_step
     assert result.modes.shape == (4, 4)
     assert result.amplitudes.shape == (4,)
     assert result.dynamics.shape == (4, 80)

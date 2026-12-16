@@ -32,6 +32,7 @@ class DMDResult:
     dynamics: NDArray[np.complex128]
     rank: int
     time: NDArray[np.float64]
+    time_step: float
     mean: NDArray[np.float64] | None
     spatial_shape: tuple[int, ...] | None
 
@@ -112,6 +113,7 @@ def compute_dmd(
         dynamics=dynamics,
         rank=eigenvalues.size,
         time=data.t.copy(),
+        time_step=time_step,
         mean=mean,
         spatial_shape=data.spatial_shape,
     )

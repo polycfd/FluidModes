@@ -8,6 +8,10 @@ from math import prod
 import numpy as np
 from numpy.typing import NDArray
 
+# Largest accepted distance of a time value from the uniform grid, in time steps. At the Nyquist
+# frequency, it corresponds to a phase error of at most 0.01 * pi rad (1.8 degrees).
+MAX_TIME_GRID_DEVIATION = 0.01
+
 
 @dataclass(frozen=True)
 class SnapshotData:
@@ -87,18 +91,23 @@ def _validate_rank(rank: int, max_rank: int, *, analysis_name: str) -> int:
 
 
 def uniform_time_step(time: NDArray[np.float64], *, analysis_name: str) -> float:
-    """Validate uniform sampling and return the existing snapshot spacing.
+    """Validate uniform sampling and return the mean snapshot spacing.
 
-    This helper checks consecutive coordinates; it does not interpolate or
-    resample data. Analyses using a temporal evolution or spectral frequency
-    therefore retain the sampling represented by the input snapshots.
+    The time step is ``dt = (t[-1] - t[0]) / (n_time - 1)``. Every time value
+    must lie within ``MAX_TIME_GRID_DEVIATION * dt`` of the uniform grid
+    ``t[0] + k * dt``. This accepts time values rounded to a few decimals but
+    rejects missing or irregularly spaced snapshots. The data are not
+    interpolated or resampled.
     """
     if time.size < 2:
         raise ValueError(f"{analysis_name} requires at least two snapshots.")
-    time_steps = np.diff(time)
-    time_step = float(time_steps[0])
-    if not np.allclose(time_steps, time_step, rtol=1e-9, atol=0.0):
+    time_step = float(time[-1] - time[0]) / (time.size - 1)
+    grid = time[0] + time_step * np.arange(time.size)
+    deviation = float(np.max(np.abs(time - grid))) / time_step
+    if deviation > MAX_TIME_GRID_DEVIATION:
         raise ValueError(
-            f"{analysis_name} requires uniformly sampled snapshots; consecutive time steps must match."
+            f"{analysis_name} requires uniformly sampled snapshots; time values deviate from a "
+            f"uniform grid by up to {deviation:.3g} time steps, but at most "
+            f"{MAX_TIME_GRID_DEVIATION:g} is accepted."
         )
     return time_step

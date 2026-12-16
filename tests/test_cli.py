@@ -5,6 +5,7 @@ from PIL import Image
 from fluidmodes import __version__
 from fluidmodes.cli import main
 from fluidmodes.pod import compute_pod
+from fluidmodes.snapshots import SnapshotData
 from fluidmodes.tabular import read_csv, write_csv, write_txt
 from manufactured import make_dmd_case, make_spod_case
 
@@ -164,6 +165,24 @@ def test_dmd_csv_writes_results_and_reports_raw_data_by_default(tmp_path, capsys
     assert np.load(output_path / "amplitudes.npy").shape == (4,)
     assert np.load(output_path / "dynamics.npy").shape == (4, 80)
     assert "Temporal mean subtracted: no" in capsys.readouterr().out
+
+
+def test_dmd_csv_with_rounded_time_uses_and_reports_the_mean_spacing(
+    tmp_path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Time step 1/3 written with four decimals: consecutive differences are 0.3333 or 0.3334.
+    time = np.round(np.arange(80) / 3.0, 4)
+    input_path = tmp_path / "snapshots.csv"
+    output_path = tmp_path / "dmd_output"
+    write_csv(SnapshotData(X=make_dmd_case().data.X, t=time), input_path)
+    time_step = (time[-1] - time[0]) / 79
+
+    assert main(["dmd", str(input_path), "--output", str(output_path)]) == 0
+
+    assert f"Time step: {time_step:.17g}" in capsys.readouterr().out
+    table = np.atleast_2d(np.loadtxt(output_path / "eigenvalues.csv", delimiter=",", skiprows=1))
+    angles = np.arctan2(table[:, 2], table[:, 1])
+    assert np.allclose(table[:, 4], angles / (2.0 * np.pi * time_step))
 
 
 def test_dmd_txt_supports_rank_and_mean_subtraction(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:
