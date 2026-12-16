@@ -13,8 +13,8 @@ authors = [{ name = "Fabian Denner" }]
 dependencies = ["numpy>=1.23", "Pillow>=9.0", "matplotlib>=3.5", "PyDMD>=2024.8.1", "PySPOD>=2.0,<3"]
 
 [project.urls]
-Repository = "https://github.com/fabiandenner/FluidModes"
-Issues = "https://github.com/fabiandenner/FluidModes/issues"
+Repository = "https://github.com/polycfd/FluidModes"
+Issues = "https://github.com/polycfd/FluidModes/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
@@ -27,3 +27,6 @@ version = { attr = "fluidmodes.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]

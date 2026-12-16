@@ -2,11 +2,14 @@ import pytest
 import numpy as np
 from PIL import Image
 
+import fluidmodes.cli as cli_module
 from fluidmodes import __version__
 from fluidmodes.cli import main
 from fluidmodes.pod import compute_pod
+from fluidmodes.snapshots import SnapshotData
+from fluidmodes.spod import SPODResult
 from fluidmodes.tabular import read_csv, write_csv, write_txt
-from fluidmodes.manufactured import make_dmd_case, make_spod_case
+from manufactured import make_dmd_case, make_spod_case
 
 
 def test_package_version_is_available() -> None:
@@ -25,8 +28,15 @@ def test_help_commands_succeed(arguments: list[str], capsys: pytest.CaptureFixtu
     assert "usage: fluidmodes" in capsys.readouterr().out
 
 
-def test_no_command_succeeds() -> None:
-    assert main([]) == 0
+def test_no_command_is_a_usage_error(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as error:
+        main([])
+
+    assert error.value.code == 2
+    captured = capsys.readouterr()
+    assert "usage: fluidmodes" in captured.err
+    assert "the following arguments are required: command" in captured.err
+    assert captured.out == ""
 
 
 def test_version_succeeds(capsys: pytest.CaptureFixture[str]) -> None:
@@ -121,6 +131,54 @@ def test_pod_png_requires_dt_and_writes_requested_plots(tmp_path) -> None:
     assert (output_path / "coefficient_1.png").is_file()
 
 
+@pytest.mark.parametrize("command", [["pod"], ["dmd"], ["spod", "--block-size", "4"]])
+def test_existing_output_directory_is_refused_before_the_input_is_read(
+    tmp_path, capsys: pytest.CaptureFixture[str], command: list[str]
+) -> None:
+    output_path = tmp_path / "existing_output"
+    output_path.mkdir()
+    # The input does not exist, so only a check made before reading it can report the output directory.
+    missing_input = tmp_path / "missing.csv"
+
+    with pytest.raises(SystemExit) as error:
+        main([command[0], str(missing_input), *command[1:], "--output", str(output_path)])
+
+    assert error.value.code == 2
+    assert "output directory already exists" in capsys.readouterr().err
+
+
+def test_output_directory_created_during_the_analysis_is_refused(
+    tmp_path, capsys: pytest.CaptureFixture[str], monkeypatch
+) -> None:
+    input_path = tmp_path / "snapshots.csv"
+    output_path = tmp_path / "pod_output"
+    write_csv(make_dmd_case().data, input_path)
+
+    def compute_pod_while_another_program_creates_the_output(*args, **kwargs):
+        output_path.mkdir()
+        return compute_pod(*args, **kwargs)
+
+    monkeypatch.setattr(cli_module, "compute_pod", compute_pod_while_another_program_creates_the_output)
+    with pytest.raises(SystemExit) as error:
+        main(["pod", str(input_path), "--output", str(output_path)])
+
+    assert error.value.code == 2
+    assert "output directory already exists" in capsys.readouterr().err
+
+
+def test_pod_rejects_constant_data(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:
+    input_path = tmp_path / "constant.csv"
+    output_path = tmp_path / "pod_output"
+    input_path.write_text("time,q1,q2\n0,0.1,2.7\n1,0.1,2.7\n2,0.1,2.7\n")
+
+    with pytest.raises(SystemExit) as error:
+        main(["pod", str(input_path), "--output", str(output_path)])
+
+    assert error.value.code == 2
+    assert "POD requires data that vary in time" in capsys.readouterr().err
+    assert not output_path.exists()
+
+
 def test_pod_rejects_mixed_input_types(tmp_path) -> None:
     csv_path = tmp_path / "snapshots.csv"
     png_path = tmp_path / "frame.png"
@@ -163,6 +221,24 @@ def test_dmd_csv_writes_results_and_reports_raw_data_by_default(tmp_path, capsys
     assert np.load(output_path / "amplitudes.npy").shape == (4,)
     assert np.load(output_path / "dynamics.npy").shape == (4, 80)
     assert "Temporal mean subtracted: no" in capsys.readouterr().out
+
+
+def test_dmd_csv_with_rounded_time_uses_and_reports_the_mean_spacing(
+    tmp_path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Time step 1/3 written with four decimals: consecutive differences are 0.3333 or 0.3334.
+    time = np.round(np.arange(80) / 3.0, 4)
+    input_path = tmp_path / "snapshots.csv"
+    output_path = tmp_path / "dmd_output"
+    write_csv(SnapshotData(X=make_dmd_case().data.X, t=time), input_path)
+    time_step = (time[-1] - time[0]) / 79
+
+    assert main(["dmd", str(input_path), "--output", str(output_path)]) == 0
+
+    assert f"Time step: {time_step:.17g}" in capsys.readouterr().out
+    table = np.atleast_2d(np.loadtxt(output_path / "eigenvalues.csv", delimiter=",", skiprows=1))
+    angles = np.arctan2(table[:, 2], table[:, 1])
+    assert np.allclose(table[:, 4], angles / (2.0 * np.pi * time_step))
 
 
 def test_dmd_txt_supports_rank_and_mean_subtraction(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -327,6 +403,43 @@ def test_spod_png_requires_dt_and_runs_on_manufactured_frames(tmp_path) -> None:
     assert (output_path / "mode_1_frequency_1.png").is_file()
 
 
+def test_spod_reports_zero_energy_modes_and_refuses_to_plot_them(
+    tmp_path, capsys: pytest.CaptureFixture[str], monkeypatch
+) -> None:
+    # The reporting and the plot refusal are FluidModes' own logic, so they are tested with a chosen
+    # SPOD result: mode 3 has zero energy (NaN) at frequencies 0 and 2, but not at frequency 1.
+    modes = np.ones((3, 16, 3), dtype=complex)
+    modes[[0, 2], :, 2] = np.nan
+    chosen_result = SPODResult(
+        frequencies=np.array([0.0, 1.0, 2.0]),
+        eigenvalues=np.ones((3, 3)),
+        modes=modes,
+        block_size=100,
+        overlap=0.5,
+        n_blocks=3,
+        time_step=0.01,
+        mean=None,
+        spatial_shape=None,
+    )
+    monkeypatch.setattr(cli_module, "compute_spod", lambda data, **settings: chosen_result)
+    input_path = tmp_path / "snapshots.csv"
+    write_csv(make_spod_case().data, input_path)
+
+    def run_spod(output_name: str, *plot_options: str) -> int:
+        settings = ["--block-size", "100", "--modes", "3", *plot_options]
+        return main(["spod", str(input_path), *settings, "--output", str(tmp_path / output_name)])
+
+    assert run_spod("spod_output", "--plot-frequency", "1", "--plot-modes", "3") == 0
+    assert "Zero-energy mode 3 (saved as NaN): 2 of 3 frequencies" in capsys.readouterr().out
+    assert (tmp_path / "spod_output" / "mode_3_frequency_1.png").is_file()
+
+    with pytest.raises(SystemExit) as error:
+        run_spod("refused_output", "--plot-frequency", "2", "--plot-modes", "3")
+    assert error.value.code == 2
+    assert "SPOD mode 3 has zero energy at frequency 2 (nearest to 2)" in capsys.readouterr().err
+    assert not (tmp_path / "refused_output").exists()
+
+
 def test_spod_rejects_invalid_settings_and_existing_output(tmp_path) -> None:
     input_path = tmp_path / "snapshots.csv"
     output_path = tmp_path / "spod_output"
@@ -334,7 +447,9 @@ def test_spod_rejects_invalid_settings_and_existing_output(tmp_path) -> None:
 
     for arguments in (
         ["--block-size", "3"],
+        ["--block-size", "99"],
         ["--block-size", "100", "--overlap", "1"],
+        ["--block-size", "4", "--overlap", "0.8"],
         ["--block-size", "150", "--overlap", "0"],
         ["--block-size", "100", "--modes", "4"],
     ):

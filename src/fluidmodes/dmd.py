@@ -8,7 +8,7 @@ import numpy as np
 from numpy.typing import NDArray
 from pydmd import DMD
 
-from fluidmodes.preprocessing import subtract_temporal_mean
+from fluidmodes.preprocessing import require_variation, subtract_temporal_mean
 from fluidmodes.snapshots import SnapshotData, _validate_rank, uniform_time_step
 
 
@@ -20,7 +20,9 @@ class DMDResult:
     ``(rank, n_time)``.  Complex-valued quantities are retained because DMD
     modes and their finite-rank reconstruction are generally complex.
     ``reconstruction`` is complex even for real input; take ``.real`` when
-    only the physical field approximation is needed.
+    only the physical field approximation is needed. ``time_step`` is the
+    spacing of the time values (see ``uniform_time_step``), used to convert
+    eigenvalues to growth rates and frequencies.
     """
 
     eigenvalues: NDArray[np.complex128]
@@ -32,6 +34,7 @@ class DMDResult:
     dynamics: NDArray[np.complex128]
     rank: int
     time: NDArray[np.float64]
+    time_step: float
     mean: NDArray[np.float64] | None
     spatial_shape: tuple[int, ...] | None
 
@@ -66,6 +69,7 @@ def compute_dmd(
     time_step = uniform_time_step(data.t, analysis_name="DMD")
     max_rank = min(data.X.shape[0], data.X.shape[1] - 1)
     svd_rank = -1 if rank is None else _validate_rank(rank, max_rank, analysis_name="DMD")
+    require_variation(data, subtract_mean=bool(subtract_mean), analysis_name="DMD")
 
     if subtract_mean:
         mean_result = subtract_temporal_mean(data)
@@ -112,6 +116,7 @@ def compute_dmd(
         dynamics=dynamics,
         rank=eigenvalues.size,
         time=data.t.copy(),
+        time_step=time_step,
         mean=mean,
         spatial_shape=data.spatial_shape,
     )

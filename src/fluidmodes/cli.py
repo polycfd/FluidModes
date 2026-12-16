@@ -17,7 +17,7 @@ from fluidmodes import __version__
 from fluidmodes.dmd import DMDResult, compute_dmd
 from fluidmodes.images import read_png_sequence
 from fluidmodes.pod import PODResult, compute_pod
-from fluidmodes.spod import SPODResult, compute_spod
+from fluidmodes.spod import SPODResult, compute_spod, nearest_frequency_index
 from fluidmodes.tabular import read_csv, read_txt
 
 
@@ -29,7 +29,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
 
-    subparsers = parser.add_subparsers(dest="command")
+    subparsers = parser.add_subparsers(dest="command", required=True)
     pod_parser = subparsers.add_parser("pod", help="Run POD analysis.")
     pod_parser.add_argument("inputs", nargs="+", type=Path, help="One CSV/TXT file or PNG frames.")
     pod_parser.add_argument("--rank", type=int, help="Number of POD modes to retain.")
@@ -82,7 +82,7 @@ def build_parser() -> argparse.ArgumentParser:
     spod_parser = subparsers.add_parser("spod", help="Run standard batch SPOD analysis.")
     spod_parser.add_argument("inputs", nargs="+", type=Path, help="One CSV/TXT file or PNG frames.")
     spod_parser.add_argument(
-        "--block-size", required=True, type=int, help="Snapshots per SPOD block."
+        "--block-size", required=True, type=int, help="Snapshots per SPOD block (even, at least 4)."
     )
     spod_parser.add_argument(
         "--overlap",
@@ -122,10 +122,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the FluidModes command-line interface."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command is not None:
-        return args.handler(args, parser)
-    parser.print_help()
-    return 1
+    # Refuse existing results before the input is read or anything is computed.
+    if args.output.exists():
+        parser.error(f"output directory already exists: {args.output}")
+    return args.handler(args, parser)
 
 
 def _run_pod(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -137,9 +137,7 @@ def _run_pod(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 
     _validate_plot_modes(args.plot_modes, result.rank, parser)
     _validate_plot_modes(args.plot_coefficients, result.rank, parser)
-    if args.output.exists():
-        parser.error(f"output directory already exists: {args.output}")
-    args.output.mkdir(parents=True)
+    _create_output_directory(args.output, parser)
     _write_pod_output(result, args.output, args.plot_modes, args.plot_coefficients)
 
     print(f"DOFs: {result.modes.shape[0]}")
@@ -159,16 +157,13 @@ def _run_dmd(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         parser.error(str(error))
 
     _validate_plot_modes(args.plot_modes, result.rank, parser)
-    if args.output.exists():
-        parser.error(f"output directory already exists: {args.output}")
-    args.output.mkdir(parents=True)
+    _create_output_directory(args.output, parser)
     _write_dmd_output(result, args.output, args.plot_modes)
 
-    time_step = result.time[1] - result.time[0]
     print(f"DOFs: {result.modes.shape[0]}")
     print(f"Snapshots: {result.time.size}")
     print(f"Retained DMD modes: {result.rank}")
-    print(f"Time step: {time_step:.17g}")
+    print(f"Time step: {result.time_step:.17g}")
     print(f"Temporal mean subtracted: {'yes' if result.mean is not None else 'no'}")
     print(f"Output directory: {args.output}")
     return 0
@@ -192,9 +187,18 @@ def _run_spod(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     _validate_plot_modes(args.plot_modes, result.modes.shape[2], parser)
     if args.plot_frequency is not None and not np.isfinite(args.plot_frequency).all():
         parser.error("requested SPOD plot frequencies must be finite.")
-    if args.output.exists():
-        parser.error(f"output directory already exists: {args.output}")
-    args.output.mkdir(parents=True)
+    # Modes without energy are stored as NaN; refuse to plot them before writing any output.
+    undefined = np.isnan(result.modes).any(axis=1)
+    for frequency in args.plot_frequency or ():
+        frequency_index = nearest_frequency_index(result.frequencies, frequency)
+        for mode_number in args.plot_modes or (1,):
+            if undefined[frequency_index, mode_number - 1]:
+                parser.error(
+                    f"SPOD mode {mode_number} has zero energy at frequency "
+                    f"{result.frequencies[frequency_index]:.17g} (nearest to {frequency:.17g}); "
+                    "its shape is undefined and cannot be plotted."
+                )
+    _create_output_directory(args.output, parser)
     _write_spod_output(result, args.output, args.plot_frequency, args.plot_modes)
 
     print(f"DOFs: {result.modes.shape[1]}")
@@ -206,9 +210,24 @@ def _run_spod(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     print(f"Frequency resolution: {1.0 / (result.block_size * result.time_step):.17g}")
     print(f"Frequencies: {result.frequencies.size}")
     print(f"Spatial modes saved per frequency: {result.modes.shape[2]}")
+    for mode_number, count in enumerate(undefined.sum(axis=0), start=1):
+        if count:
+            print(
+                f"Zero-energy mode {mode_number} (saved as NaN): "
+                f"{count} of {result.frequencies.size} frequencies"
+            )
     print(f"Long-time mean subtracted: {'yes' if result.mean is not None else 'no'}")
     print(f"Output directory: {args.output}")
     return 0
+
+
+def _create_output_directory(output: Path, parser: argparse.ArgumentParser) -> None:
+    """Create the output directory, whose absence main() checked before the analysis."""
+    try:
+        output.mkdir(parents=True)
+    except FileExistsError:
+        # Created by another program while the analysis was running.
+        parser.error(f"output directory already exists: {output}")
 
 
 def _read_input(args: argparse.Namespace, parser: argparse.ArgumentParser, analysis_name: str):

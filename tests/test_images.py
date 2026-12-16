@@ -3,7 +3,7 @@ import pytest
 from PIL import Image
 
 from fluidmodes.images import read_png_sequence
-from fluidmodes.manufactured import make_pod_case
+from manufactured import make_pod_case
 
 
 def _write_grayscale_png(path, values: np.ndarray) -> None:

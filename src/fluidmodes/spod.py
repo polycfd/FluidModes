@@ -12,7 +12,7 @@ import numpy as np
 from numpy.typing import NDArray
 from pyspod.spod.standard import Standard
 
-from fluidmodes.preprocessing import subtract_temporal_mean
+from fluidmodes.preprocessing import require_variation, subtract_temporal_mean
 from fluidmodes.snapshots import SnapshotData, uniform_time_step
 
 
@@ -22,10 +22,22 @@ class SPODResult:
 
     ``eigenvalues`` has shape ``(n_frequency, n_blocks)`` and retains all
     blocks so the full spectral energy distribution is always available.
+    They follow PySPOD's scaling, in squared data units, and are not power
+    spectral densities: a structure ``A * phi * cos(2 pi f t)`` with a
+    unit-norm spatial pattern ``phi`` at a resolved frequency ``f`` gives an
+    eigenvalue of about ``A**2 / 2`` for ``0 < f < f_Nyquist``, and of about
+    ``A**2`` at ``f = 0`` and at the Nyquist frequency, which PySPOD does not
+    double. Spectral leakage changes this slightly, most for small blocks and
+    frequencies near zero or the Nyquist frequency.
     ``modes`` has shape ``(n_frequency, n_dof, n_modes_saved)`` where
-    ``n_modes_saved <= n_blocks``; modes are complex and have an arbitrary
-    global phase at each frequency. ``mean`` is ``None`` when long-time mean
-    subtraction was disabled.
+    ``n_modes_saved <= min(n_blocks, n_dof)``; modes are complex and have an
+    arbitrary global phase at each frequency. A saved mode whose eigenvalue is
+    at round-off level, ``lambda_k <= max(n_dof, n_blocks) * eps * lambda_1``
+    at the same frequency, has zero energy and no defined shape; it is stored
+    as NaN, as is any mode that PySPOD returns with non-finite values.
+    ``time_step`` is the spacing of the time values (see
+    ``uniform_time_step``), which sets the frequencies. ``mean`` is ``None``
+    when long-time mean subtraction was disabled.
     """
 
     frequencies: NDArray[np.float64]
@@ -49,7 +61,7 @@ def compute_spod(
 ) -> SPODResult:
     """Compute one-sided standard SPOD of uniformly sampled real snapshots.
 
-    ``block_size`` is the number of snapshots in each Welch block, giving
+    ``block_size`` is the even number of snapshots in each Welch block, giving
     frequency resolution ``1 / (block_size * dt)``. A Hamming window reduces
     block-edge leakage. FluidModes analyzes fluctuations about the long-time
     mean by default. It converts its column-per-snapshot ``X[n_dof, n_time]``
@@ -60,7 +72,8 @@ def compute_spod(
         raise ValueError("subtract_mean must be a boolean.")
 
     time_step = uniform_time_step(data.t, analysis_name="SPOD")
-    n_blocks = _validate_spectral_settings(data.t.size, block_size, overlap, modes)
+    n_blocks = _validate_spectral_settings(data.t.size, data.X.shape[0], block_size, overlap, modes)
+    require_variation(data, subtract_mean=bool(subtract_mean), analysis_name="SPOD")
 
     if subtract_mean:
         # PySPOD removes this long-time mean internally; retain it for output
@@ -123,6 +136,12 @@ def compute_spod(
                 module="pyspod.spod.standard",
             )
             model = Standard(params=params, weights=None, comm=None).fit([backend_data])
+        # The settings were validated with FluidModes' block count; PySPOD must have used the same.
+        if model.n_blocks != n_blocks:
+            raise RuntimeError(
+                f"PySPOD used {model.n_blocks} blocks, but FluidModes expected {n_blocks}; "
+                "their block-count calculations disagree."
+            )
 
         frequencies = np.asarray(model.freq, dtype=float)
         eigenvalues = np.asarray(model.eigs, dtype=float)
@@ -131,6 +150,14 @@ def compute_spod(
             backend_modes = np.asarray(model.get_modes_at_freq(frequency_index), dtype=complex)
             # Flatten spatial dimensions back to FluidModes' DOF row ordering.
             saved_modes[frequency_index] = backend_modes.reshape(data.X.shape[0], int(modes))
+
+    # PySPOD returns NaN or round-off noise for modes without energy; mark all of them NaN. PySPOD
+    # forms the n_blocks x n_blocks SPOD matrix from inner products of length n_dof, so eigenvalues
+    # below max(n_dof, n_blocks) * eps * lambda_1, the round-off bound of those inner products and of
+    # the eigenvalue problem, cannot be told apart from zero.
+    tolerance = max(data.X.shape[0], n_blocks) * np.finfo(float).eps * eigenvalues[:, :1]
+    undefined = (eigenvalues[:, : int(modes)] <= tolerance) | ~np.isfinite(saved_modes).all(axis=1)
+    saved_modes = np.where(undefined[:, None, :], np.nan, saved_modes)
 
     return SPODResult(
         frequencies=frequencies,
@@ -145,19 +172,39 @@ def compute_spod(
     )
 
 
+def nearest_frequency_index(frequencies: NDArray[np.float64], frequency: float) -> int:
+    """Return the index of the resolved frequency nearest to ``frequency`` (the lower one on a tie)."""
+    return int(np.argmin(np.abs(frequencies - frequency)))
+
+
+def _compute_n_overlap(block_size: int, overlap: float) -> int:
+    """Return the number of snapshots shared by consecutive blocks, as PySPOD computes it."""
+    # Repeat PySPOD's percent-based expression, so that both always agree: in floating point,
+    # ceil(block_size * overlap) can round differently (block 20, overlap 0.55).
+    return int(np.ceil(block_size * (100.0 * overlap) / 100))
+
+
 def _compute_n_blocks(n_snapshots: int, block_size: int, overlap: float) -> int:
     """Return the number of Welch blocks for validated integer block_size and float overlap."""
-    n_overlap = int(np.ceil(block_size * overlap))
+    n_overlap = _compute_n_overlap(block_size, overlap)
     return (n_snapshots - n_overlap) // (block_size - n_overlap)
 
 
 def _validate_spectral_settings(
-    n_snapshots: int, block_size: int, overlap: float, modes: int
+    n_snapshots: int, n_dof: int, block_size: int, overlap: float, modes: int
 ) -> int:
     if not isinstance(block_size, (int, np.integer)) or isinstance(block_size, (bool, np.bool_)):
         raise ValueError("SPOD block size must be an integer.")
     if block_size < 4:
         raise ValueError("SPOD block size must be at least 4 snapshots.")
+    # For real data, PySPOD 2.0 doubles the eigenvalues at every frequency except the first and the
+    # last. For an odd block size, the last frequency lies below the Nyquist frequency and has a
+    # negative-frequency counterpart, so it should be doubled as well.
+    if block_size % 2:
+        raise ValueError(
+            f"SPOD block size must be even, but {block_size} was given: for odd block sizes, PySPOD "
+            "scales the eigenvalues at the highest resolved frequency incorrectly."
+        )
     if block_size > n_snapshots:
         raise ValueError("SPOD block size must not exceed the available number of snapshots.")
     if not isinstance(overlap, (int, float, np.integer, np.floating)) or isinstance(overlap, (bool, np.bool_)):
@@ -165,11 +212,23 @@ def _validate_spectral_settings(
     overlap_fraction = float(overlap)
     if not np.isfinite(overlap_fraction) or not 0.0 <= overlap_fraction < 1.0:
         raise ValueError("SPOD overlap must be a fraction from 0 (inclusive) to 1 (exclusive).")
+    if _compute_n_overlap(int(block_size), overlap_fraction) >= block_size:
+        raise ValueError(
+            f"SPOD overlap {overlap_fraction:g} is too large for block size {block_size}: consecutive "
+            f"blocks would share all {block_size} snapshots. Reduce the overlap so that they share at "
+            f"most {block_size - 1}."
+        )
     n_blocks = _compute_n_blocks(n_snapshots, int(block_size), overlap_fraction)
     if n_blocks < 2:
         raise ValueError("SPOD block size and overlap must produce at least two blocks.")
     if not isinstance(modes, (int, np.integer)) or isinstance(modes, (bool, np.bool_)):
         raise ValueError("Number of SPOD modes must be an integer.")
-    if modes < 1 or modes > n_blocks:
-        raise ValueError(f"Number of SPOD modes must be between 1 and {n_blocks}.")
+    # At each frequency, the SPOD matrix has rank at most min(n_blocks, n_dof); further modes carry
+    # no energy.
+    max_modes = min(n_blocks, n_dof)
+    if modes < 1 or modes > max_modes:
+        raise ValueError(
+            f"Number of SPOD modes must be between 1 and {max_modes}, the smaller of the "
+            f"number of blocks ({n_blocks}) and degrees of freedom ({n_dof})."
+        )
     return n_blocks

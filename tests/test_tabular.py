@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from fluidmodes.manufactured import make_pod_case
+from manufactured import make_pod_case
 from fluidmodes.tabular import read_csv, read_txt, write_csv, write_txt
 
 

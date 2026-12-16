@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from fluidmodes.manufactured import make_pod_case
+from manufactured import make_pod_case
 from fluidmodes.pod import compute_pod
 from fluidmodes.pod_plots import (
     plot_energy_spectrum,
