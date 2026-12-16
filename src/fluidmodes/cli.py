@@ -20,6 +20,12 @@ from fluidmodes.pod import PODResult, compute_pod
 from fluidmodes.spod import SPODResult, compute_spod, nearest_frequency_index
 from fluidmodes.tabular import read_csv, read_txt
 
+# Coordinate columns label the rows of a CSV file: the time column of coefficients.csv and the
+# frequency column of SPOD's eigenvalues.csv. They are written with 15 significant digits, so every
+# value given with up to 15 significant digits is read back unchanged and no round-off digits
+# appear (for example, 3 * 0.1 is written as 0.3). Computed results follow --digits.
+COORDINATE_FORMAT = "%.15g"
+
 
 def build_parser() -> argparse.ArgumentParser:
     """Create the FluidModes argument parser."""
@@ -143,7 +149,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     # Refuse existing results and invalid output settings before the input is read.
     if args.output.exists():
         parser.error(f"output directory already exists: {args.output}")
-    # 17 significant digits reproduce every double exactly.
+    # 17 significant digits are enough to read every double back unchanged.
     if not 1 <= args.digits <= 17:
         parser.error(f"--digits must be between 1 and 17, but {args.digits} was given.")
     return args.handler(args, parser)
@@ -313,16 +319,13 @@ def _write_pod_output(
         comments="",
         fmt=["%d", result_format],
     )
-    # The time column repeats the input times, so it is written exactly, in its shortest form.
-    times = [repr(float(time)) for time in result.time]
-    coefficients = np.char.mod(result_format, result.coefficients.T)
     np.savetxt(
         output_directory / "coefficients.csv",
-        np.column_stack((times, coefficients)),
+        np.column_stack((result.time, result.coefficients.T)),
         delimiter=",",
         header=",".join(("time", *(f"a{number}" for number in mode_numbers))),
         comments="",
-        fmt="%s",
+        fmt=[COORDINATE_FORMAT] + result.rank * [result_format],
     )
     np.save(output_directory / "modes.npy", result.modes)
     if result.mean is not None:
@@ -400,7 +403,7 @@ def _write_spod_output(
             )
         ),
         comments="",
-        fmt=f"%.{digits}g",
+        fmt=[COORDINATE_FORMAT] + result.eigenvalues.shape[1] * [f"%.{digits}g"],
     )
     np.save(output_directory / "eigenvalues.npy", result.eigenvalues)
     np.save(output_directory / "modes.npy", result.modes)

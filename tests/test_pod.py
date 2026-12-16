@@ -86,30 +86,52 @@ def test_pod_plots_are_created(tmp_path) -> None:
     assert coefficient.is_file()
 
 
-def test_pod_energy_plot_uses_a_log_axis_above_round_off_and_whole_mode_numbers(tmp_path, figures) -> None:
-    # Chosen singular values for 500 DOFs and 400 snapshots: two strong modes, 397 weak ones, and a
-    # last mode at round-off level, far below max(500, 400) * eps * 10 = 1.1e-12.
-    singular_values = np.concatenate(([10.0, 3.0], np.geomspace(1e-2, 1e-4, 397), [1e-15]))
-    energy = singular_values**2 / np.sum(singular_values**2)
-    result = PODResult(
-        modes=np.zeros((500, 400)),
+def energy_plot_result(singular_values: np.ndarray, n_dof: int, n_time: int) -> PODResult:
+    """Build a POD result from chosen singular values, independent of any decomposition's round-off."""
+    rank = singular_values.size
+    return PODResult(
+        modes=np.zeros((n_dof, rank)),
         singular_values=singular_values,
-        energy_fractions=energy,
-        coefficients=np.zeros((400, 400)),
-        rank=400,
+        energy_fractions=singular_values**2 / np.sum(singular_values**2),
+        coefficients=np.zeros((rank, n_time)),
+        rank=rank,
         mean=None,
-        time=np.arange(400.0),
+        time=np.arange(float(n_time)),
         spatial_shape=None,
     )
+
+
+def visible_ticks(axis) -> list[float]:
+    left, right = axis.get_xlim()
+    return [float(tick) for tick in axis.get_xticks() if left <= tick <= right]
+
+
+def test_pod_energy_plot_uses_a_log_axis_whose_range_ignores_round_off(tmp_path, figures) -> None:
+    # 500 DOFs and 400 snapshots, sigma_1 = 10: the round-off tolerance is max(500, 400) * eps * 10,
+    # about 1.1e-12. The singular value 1e-13 lies below it but above eps * 10, so it is ignored only
+    # because of the factor max(n_dof, n_time); 1e-15 is clearly round-off.
+    singular_values = np.concatenate(([10.0, 3.0], np.geomspace(1e-2, 1e-4, 396), [1e-13, 1e-15]))
+    result = energy_plot_result(singular_values, n_dof=500, n_time=400)
 
     plot_energy_spectrum(result, tmp_path / "energy.png")
 
     axis = figures[0].axes[0]
     assert axis.get_yscale() == "log"
     lower, upper = axis.get_ylim()
-    assert energy[-1] < lower < energy[-2]
-    assert upper > energy[0]
-    left, right = axis.get_xlim()
-    ticks = [tick for tick in axis.get_xticks() if left <= tick <= right]
+    smallest_resolved = result.energy_fractions[397]  # singular value 1e-4
+    assert lower == pytest.approx(0.5 * smallest_resolved, rel=1e-12)
+    assert upper == pytest.approx(2.0 * result.energy_fractions[0], rel=1e-12)
+    ticks = visible_ticks(axis)
     assert 0 < len(ticks) <= 11
-    assert all(float(tick).is_integer() for tick in ticks)
+    assert all(tick.is_integer() and 1 <= tick <= 400 for tick in ticks)
+
+
+@pytest.mark.parametrize(("rank", "expected_ticks"), [(1, [1.0]), (3, [1.0, 2.0, 3.0])])
+def test_pod_energy_plot_labels_every_mode_when_there_are_few(
+    tmp_path, figures, rank: int, expected_ticks: list[float]
+) -> None:
+    result = energy_plot_result(np.geomspace(10.0, 1.0, rank), n_dof=50, n_time=60)
+
+    plot_energy_spectrum(result, tmp_path / "energy.png")
+
+    assert visible_ticks(figures[0].axes[0]) == expected_ticks

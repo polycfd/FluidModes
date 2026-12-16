@@ -408,11 +408,12 @@ def test_spod_reports_zero_energy_modes_and_refuses_to_plot_them(
     tmp_path, capsys: pytest.CaptureFixture[str], monkeypatch
 ) -> None:
     # The reporting and the plot refusal are FluidModes' own logic, so they are tested with a chosen
-    # SPOD result: mode 3 has zero energy (NaN) at frequencies 0 and 2, but not at frequency 1.
+    # SPOD result: mode 3 has zero energy (NaN) at the first and last frequency, but not at the
+    # second. The frequencies k / 0.96 show whether messages print 6 significant digits.
     modes = np.ones((3, 16, 3), dtype=complex)
     modes[[0, 2], :, 2] = np.nan
     chosen_result = SPODResult(
-        frequencies=np.array([0.0, 1.0, 2.0]),
+        frequencies=np.array([0.0, 1.0, 2.0]) / 0.96,
         eigenvalues=np.ones((3, 3)),
         modes=modes,
         block_size=100,
@@ -431,13 +432,15 @@ def test_spod_reports_zero_energy_modes_and_refuses_to_plot_them(
         return main(["spod", str(input_path), *settings, "--output", str(tmp_path / output_name)])
 
     assert run_spod("spod_output", "--plot-frequency", "1", "--plot-modes", "3") == 0
-    assert "Zero-energy mode 3 (saved as NaN): 2 of 3 frequencies" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "Zero-energy mode 3 (saved as NaN): 2 of 3 frequencies" in output
+    assert "Requested plot frequency 1; selected nearest bin 1.04167." in output
     assert (tmp_path / "spod_output" / "mode_3_frequency_1.png").is_file()
 
     with pytest.raises(SystemExit) as error:
-        run_spod("refused_output", "--plot-frequency", "2", "--plot-modes", "3")
+        run_spod("refused_output", "--plot-frequency", "2.1", "--plot-modes", "3")
     assert error.value.code == 2
-    assert "SPOD mode 3 has zero energy at frequency 2 (nearest to 2)" in capsys.readouterr().err
+    assert "SPOD mode 3 has zero energy at frequency 2.08333 (nearest to 2.1)" in capsys.readouterr().err
     assert not (tmp_path / "refused_output").exists()
 
 
@@ -490,12 +493,15 @@ def test_csv_results_have_eight_significant_digits_by_default(tmp_path, command:
     result_files = {
         "pod": [("singular_values.csv", 1), ("energy.csv", 1), ("coefficients.csv", 1)],
         "dmd": [("eigenvalues.csv", 1)],
-        "spod": [("eigenvalues.csv", 0)],
+        "spod": [("eigenvalues.csv", 1)],
     }[command]
     for name, first_column in result_files:
-        assert max(significant_digits(field) for field in result_fields(output_path / name, first_column)) <= 8
-    # The values agree with the exact .npy results to within the rounding to 8 digits.
+        assert max(significant_digits(field) for field in result_fields(output_path / name, first_column)) == 8
+    # The values agree with the exact results to within the rounding to 8 digits.
     table = np.atleast_2d(np.loadtxt(output_path / result_files[0][0], delimiter=",", skiprows=1))
+    if command == "pod":
+        exact = compute_pod(read_csv(input_path)).singular_values
+        assert np.allclose(table[:, 1], exact, rtol=1e-7, atol=0.0)
     if command == "dmd":
         exact = np.load(output_path / "eigenvalues.npy")
         assert np.allclose(table[:, 1], exact.real, rtol=1e-7, atol=0.0)
@@ -504,19 +510,42 @@ def test_csv_results_have_eight_significant_digits_by_default(tmp_path, command:
         assert np.allclose(table[:, 1:], np.load(output_path / "eigenvalues.npy"), rtol=1e-7, atol=0.0)
 
 
-def test_pod_writes_results_with_the_requested_digits_and_the_input_times_exactly(tmp_path) -> None:
-    # Times with 10 significant digits, which rounding to 3 digits would change.
-    data = SnapshotData(X=np.random.default_rng(0).standard_normal((3, 20)), t=0.1234567891 + np.arange(20))
+def test_digits_17_writes_results_that_read_back_unchanged_and_1_is_accepted(tmp_path) -> None:
     input_path = tmp_path / "snapshots.csv"
-    output_path = tmp_path / "pod_output"
-    write_csv(data, input_path)
+    write_csv(make_dmd_case().data, input_path)
 
-    assert main(["pod", str(input_path), "--digits", "3", "--output", str(output_path)]) == 0
+    assert main(["dmd", str(input_path), "--digits", "17", "--output", str(tmp_path / "digits_17")]) == 0
+    assert main(["dmd", str(input_path), "--digits", "1", "--output", str(tmp_path / "digits_1")]) == 0
 
+    table = np.loadtxt(tmp_path / "digits_17" / "eigenvalues.csv", delimiter=",", skiprows=1)
+    exact = np.load(tmp_path / "digits_17" / "eigenvalues.npy")
+    assert np.array_equal(table[:, 1] + 1j * table[:, 2], exact)
+    assert max(significant_digits(field) for field in result_fields(tmp_path / "digits_1" / "eigenvalues.csv", 1)) == 1
+
+
+def test_coordinate_columns_have_15_significant_digits_whatever_the_digits_setting(tmp_path) -> None:
+    rng = np.random.default_rng(0)
+    # Times with 10 decimal places (up to 12 significant digits) are read back unchanged ...
+    exact_times = 0.1234567891 + np.arange(20)
+    # ... and times computed as k * 0.1, such as 3 * 0.1 = 0.30000000000000004, show no round-off digits.
+    computed_times = 0.1 * np.arange(20)
+    for name, times in (("exact", exact_times), ("computed", computed_times)):
+        input_path = tmp_path / f"{name}.csv"
+        write_csv(SnapshotData(X=rng.standard_normal((3, 20)), t=times), input_path)
+        assert main(["pod", str(input_path), "--digits", "3", "--output", str(tmp_path / name)]) == 0
     for name in ("singular_values.csv", "energy.csv", "coefficients.csv"):
-        assert max(significant_digits(field) for field in result_fields(output_path / name, 1)) <= 3
-    table = np.loadtxt(output_path / "coefficients.csv", delimiter=",", skiprows=1)
-    assert np.array_equal(table[:, 0], read_csv(input_path).t)
+        assert max(significant_digits(field) for field in result_fields(tmp_path / "exact" / name, 1)) == 3
+    table = np.loadtxt(tmp_path / "exact" / "coefficients.csv", delimiter=",", skiprows=1)
+    assert np.array_equal(table[:, 0], read_csv(tmp_path / "exact.csv").t)
+    assert (tmp_path / "computed" / "coefficients.csv").read_text().splitlines()[4].startswith("0.3,")
+
+    # SPOD's frequency column stays distinct even with 1 significant digit for the eigenvalues.
+    spod_input = tmp_path / "spod.csv"
+    write_csv(make_spod_case().data, spod_input)
+    assert main(["spod", str(spod_input), "--block-size", "100", "--digits", "1", "--output", str(tmp_path / "spod")]) == 0
+    table = np.loadtxt(tmp_path / "spod" / "eigenvalues.csv", delimiter=",", skiprows=1)
+    assert np.array_equal(table[:, 0], np.arange(51.0))
+    assert max(significant_digits(field) for field in result_fields(tmp_path / "spod" / "eigenvalues.csv", 1)) == 1
 
 
 @pytest.mark.parametrize("digits", ["0", "18"])
@@ -535,8 +564,23 @@ def test_dmd_prints_the_time_step_with_six_significant_digits(
     tmp_path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     input_path = tmp_path / "snapshots.csv"
-    write_csv(SnapshotData(X=make_dmd_case().data.X, t=np.arange(80) * 0.03), input_path)
+    write_csv(SnapshotData(X=make_dmd_case().data.X, t=np.arange(80) * 0.0123456789), input_path)
 
     assert main(["dmd", str(input_path), "--output", str(tmp_path / "dmd_output")]) == 0
 
-    assert "Time step: 0.03\n" in capsys.readouterr().out
+    assert "Time step: 0.0123457\n" in capsys.readouterr().out
+
+
+def test_spod_prints_its_summary_numbers_with_six_significant_digits(
+    tmp_path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Blocks of 96 snapshots at a time step of 0.01 give a frequency resolution of 1.0416666...
+    input_path = tmp_path / "snapshots.csv"
+    write_csv(make_spod_case().data, input_path)
+    settings = ["--block-size", "96", "--plot-frequency", "5.1"]
+
+    assert main(["spod", str(input_path), *settings, "--output", str(tmp_path / "spod_output")]) == 0
+
+    output = capsys.readouterr().out
+    assert "Frequency resolution: 1.04167\n" in output
+    assert "Requested plot frequency 5.1; selected nearest bin 5.20833." in output

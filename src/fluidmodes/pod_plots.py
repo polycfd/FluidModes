@@ -18,15 +18,18 @@ def plot_energy_spectrum(result: PODResult, path: str | Path) -> None:
     mode_numbers = np.arange(1, result.rank + 1)
     axis.semilogy(mode_numbers, result.energy_fractions, marker="o", markersize=3)
     # Singular values within numpy.linalg.matrix_rank's tolerance for the analyzed snapshot matrix
-    # are round-off (for example, the last mode after mean subtraction). They do not set the axis
-    # range, which would otherwise span about 30 decades; their values remain in energy.csv.
+    # cannot be told apart from round-off (for example, the last mode after mean subtraction when
+    # there are at least as many degrees of freedom as snapshots). They do not set the axis range,
+    # which would otherwise span about 30 decades; their values remain in energy.csv.
     n_dof, n_time = result.modes.shape[0], result.time.size
     tolerance = max(n_dof, n_time) * np.finfo(float).eps * result.singular_values[0]
     resolved = result.energy_fractions[result.singular_values > tolerance]
     axis.set_ylim(0.5 * np.min(resolved), 2.0 * np.max(resolved))
     axis.set_xlabel("Mode number")
     axis.set_ylabel("Modal energy fraction")
-    axis.xaxis.set_major_locator(MaxNLocator(integer=True))
+    # Whole mode numbers only, including for a single mode, and no tick at the nonexistent mode 0.
+    axis.set_xlim(0.5, result.rank + 0.5)
+    axis.xaxis.set_major_locator(MaxNLocator(integer=True, min_n_ticks=1))
     axis.set_title("POD modal energy spectrum")
     figure.tight_layout()
     figure.savefig(path, dpi=150)
