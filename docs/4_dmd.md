@@ -41,11 +41,9 @@ $\pm 56.3°$.
 **Each mode has an amplitude.** The columns `amplitude_magnitude`, `amplitude_real`, and
 `amplitude_imag` of `eigenvalues.csv` give the **amplitude** $b_k$ of each mode, a
 complex number whose size says how strongly the mode is present in the first snapshot.
-(This is DMD's own quantity, not the amplitude $A$ of an oscillation on page 2; and the
-label *Mode amplitude* in the mode plots refers to the values of a mode.) The modes here
-have unit length, and the
-amplitudes are 4.0 for wave 1 and 2.0 for wave 2, in the ratio of the wave amplitudes,
-$1 : 0.5$. (Each of the two modes of a pair carries one of the two complex parts of its
+(This is DMD's own quantity, not the amplitude $A$ of an oscillation on page 2.) The
+modes here have unit length, and the amplitudes are 4.0 for wave 1 and 2.0 for wave 2,
+in the ratio of the wave amplitudes, $1 : 0.5$. (Each of the two modes of a pair carries one of the two complex parts of its
 wave, as in $\cos\alpha = \tfrac{1}{2}e^{i\alpha} + \tfrac{1}{2}e^{-i\alpha}$ on
 [page 2](2_basics.md#oscillations-as-complex-numbers). For a wave of amplitude $A$, such
 a part has the size $A/2$ at every probe, and so $\tfrac{A}{2}\sqrt{64} = 4A$ over the
@@ -78,7 +76,8 @@ behind a cylinder at this Reynolds number.
 The **shedding mode**, mode 10 in the example's run, is complex. As in the POD figures
 of [page 3](3_pod.md#a-real-flow-the-wake-behind-a-cylinder), the flow goes from left to
 right, the white disc is the cylinder, and the axes count the grid points. Its real and
-imaginary parts show the vortex street at two moments a quarter of a period apart
+imaginary parts are two snapshots of the travelling pattern of the vorticity
+fluctuations, a quarter of a period apart
 ([page 2](2_basics.md#oscillations-as-complex-numbers)):
 
 ![DMD shedding mode of the cylinder wake](../examples/cylinder_wake/figures/dmd_mode_10.png)
@@ -222,7 +221,9 @@ least two snapshots, evenly spaced in time and in their correct order. The optio
 | `--figures DIR` | Directory for the plots (default: `figures/` in the output directory), as for [POD](3_pod.md#running-pod). |
 | `--digits D` | Significant digits of the results in `eigenvalues.csv`, from 1 to 17 (default: 8). |
 
-For example, for a sequence of PNG images with 5 modes, plotting two of them:
+For example, for a sequence of PNG images with 5 modes, plotting modes 1 and 2 (which
+modes matter is only known after a run; see
+[Which modes are meaningful?](#which-modes-are-meaningful)):
 
 ```bash
 fluidmodes dmd frames/*.png --dt 0.001 --rank 5 --plot-modes 1 2 --output dmd_output
@@ -238,7 +239,8 @@ starting point:
    The cylinder wake has a mean and the shedding with 9 harmonics: $1 + 2 \times 10 = 21$.
 2. **Check with POD:** run [POD](3_pod.md) with `--no-subtract-mean` (matching DMD's
    default) and look at its energy spectrum. Modes beyond the point where it drops to the
-   noise level hold only noise, so the rank should not be larger than their number.
+   noise level hold only noise, so the rank should not be larger than the number of
+   modes before the drop.
 3. **Check the result:** increase the rank by 2. The frequencies and growth rates of the
    modes that matter should change little, and the additional modes should look like
    noise. With `--rank 6`, the first example gives the same two waves, plus a pair at
@@ -390,6 +392,12 @@ $f = 0.1654$), and its first four harmonics. For the first example analyzed with
 `--rank`, which gives 64 modes, it lists the two waves first, with contributions of 4.0
 and 1.9, far ahead of the noise modes, whose contributions are 0.06 or less.
 
+The numbers of the modes that matter are therefore only known after a run. To plot them,
+run DMD again with the same input and `--rank`, with their numbers in `--plot-modes` and
+a new `--output`; on the same computer, the modes are numbered in the same way. Or plot
+the real and imaginary parts of `modes[:, k - 1]` yourself, as shown in
+[Turning modes back into fields](6_preparing-your-data.md#turning-modes-back-into-fields).
+
 
 ## Good to know
 
@@ -403,6 +411,12 @@ and 1.9, far ahead of the noise modes, whose contributions are 0.06 or less.
   expect is missing, check the [POD coefficients](3_pod.md#the-frequency-of-a-coefficient)
   or an SPOD spectrum.
 - **All columns count equally,** as for POD ([page 3](3_pod.md#good-to-know)).
+- **A warning from PyDMD.** For some data, PyDMD prints a `UserWarning` about the
+  *condition number* of the input data. It means that some directions of the data hold
+  far less than others, as in clean data or data dominated by the mean; these are the
+  directions that `--rank` leaves out ([Choosing the rank](#choosing-the-rank)). The
+  cylinder wake gives this warning at rank 21, and its results agree with an independent
+  calculation.
 
 
 ## Further reading

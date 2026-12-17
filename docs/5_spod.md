@@ -103,7 +103,10 @@ signs, and the real and imaginary parts are two snapshots a quarter period apart
 ![SPOD mode 1 of the turbulent jet at f = 0.371](../examples/turbulent_jet_spod/figures/spod_mode_1_frequency_3.png)
 
 The modes are *wavepackets*: trains of alternating positive and negative pressure that
-travel along the jet, whose wavelength shortens as the frequency increases.
+travel along the jet, whose wavelength shortens as the frequency increases. That they
+travel downstream can be read from the plots: the imaginary part, the structure a
+quarter period earlier ([page 2](2_basics.md#oscillations-as-complex-numbers)), is the
+real part shifted upstream.
 
 
 ## How SPOD works
@@ -111,7 +114,11 @@ travel along the jet, whose wavelength shortens as the frequency increases.
 SPOD is designed for **statistically stationary** flows. In such a flow, every stretch
 of the record is a sample of the same statistics. SPOD uses many such samples, the
 blocks, to find at each frequency the patterns that are on average the most energetic.
-A spectrum computed from a single stretch of turbulent data scatters strongly from
+In a turbulent flow, the strength and phase of a structure at a given frequency change
+from block to block; the wavepackets of the jet, for example, come and go. An SPOD mode
+therefore has no time history, unlike a POD or DMD mode: SPOD gives no coefficients,
+and its eigenvalue is the average energy of the mode. A spectrum computed from a single
+stretch of turbulent data scatters strongly from
 frequency to frequency; averaging over many blocks reduces this scatter, just as
 averaging repeated measurements reduces measurement noise.
 
@@ -174,11 +181,11 @@ Frequencies are in cycles per time unit, which is Hz if the time values are in s
 FluidModes input is real, so only non-negative frequencies are reported
 ([page 2](2_basics.md#oscillations-as-complex-numbers)). A physical frequency between two
 resolved frequencies is not resolved exactly; its energy appears at the neighbouring
-frequencies.
+frequencies, and the peak is lower than its energy, down to about two thirds halfway
+between them.
 
 Consecutive blocks share $n_\mathrm{overlap} = \lceil N_b \times \text{overlap} \rceil$
-snapshots, where $\lceil\cdot\rceil$ rounds up (for a few settings, one more; see
-[Rounding of the overlap](#rounding-of-the-overlap)), and the record gives
+snapshots, where $\lceil\cdot\rceil$ rounds up, and the record gives
 
 ```math
 n_\mathrm{blocks} = \left\lfloor \frac{n_t - n_\mathrm{overlap}}{N_b - n_\mathrm{overlap}} \right\rfloor
@@ -310,8 +317,8 @@ axis.legend()
 figure.savefig("spod_modes.png", dpi=150)
 ```
 
-For the turbulent jet, it gives the figure below. Around the peak, mode 1 lies about
-ten times above mode 2: one structure dominates. Towards high frequencies, the modes
+For the turbulent jet, it gives the figure below. Around the peak, mode 1 lies 5 to 11
+times above mode 2: one structure dominates. Towards high frequencies, the modes
 come closer together, and several structures share the energy.
 
 ![SPOD eigenvalues of modes 1 to 3 of the turbulent jet](figures/spod/jet_spod_modes.png)
@@ -373,9 +380,11 @@ are not directly comparable. FluidModes reports them as computed by PySPOD:
   between zero and the Nyquist frequency, gives an eigenvalue of $A^2/2$, its mean-square
   value, up to spectral leakage from other frequencies. This holds for a standing
   structure (a real $\phi$) and for a travelling one (a complex $\phi$), as the waves of
-  the first example show. At zero frequency (without mean subtraction) and at the
-  Nyquist frequency, whose eigenvalues are not doubled (see below), the eigenvalue
-  depends on the phase $\theta$; for a real $\phi$ it is $A^2\cos^2\theta$.
+  the first example show. (For wave 1, $A = 8$: the wave has the size 1 at each of the 64
+  probes, where a complex pattern of unit length has the size $1/8$; so $A^2/2 = 32$.)
+  At zero frequency (without mean subtraction) and at the Nyquist frequency, whose
+  eigenvalues are not doubled (see below), the eigenvalue depends on the phase
+  $\theta$; for a real $\phi$ it is $A^2\cos^2\theta$.
 - **Sum:** the eigenvalues summed over all modes and frequencies are about $c$ times the
   time-averaged fluctuation energy ([page 2](2_basics.md#energy)), not equal to it. The
   factor $c$, given below, depends on the block size: 1.38 for $N_b = 64$, 1.37 for

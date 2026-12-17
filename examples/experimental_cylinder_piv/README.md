@@ -12,9 +12,11 @@ Download `cylinder_vel.mat` from
 and place it in the `data/` folder of this example. The dataset is licensed
 under CC BY 4.0. It holds the velocity components `u` and `v` on `135 x 80`
 grid points in 8000 snapshots, acquired at 20 Hz in a water channel, in the
-mid-span plane of a cylinder of finite length. Values that are exactly zero
-mark the regions that the laser does not illuminate: the cylinder and its
-shadow. This example uses the first 2000 snapshots, as [Tu et al. (2014)](https://doi.org/10.1007/s00348-014-1805-6) do.
+mid-span plane of a cylinder of finite length. Values that are zero in every
+snapshot mark the regions that the laser does not illuminate: the cylinder and
+its shadow. Along the edge of the shadow and at a few other points, single
+vectors are zero in only some snapshots (0.006 % of all values); the example
+keeps them as they are. This example uses the first 2000 snapshots, as [Tu et al. (2014)](https://doi.org/10.1007/s00348-014-1805-6) do.
 
 ## Run
 
@@ -36,9 +38,10 @@ python compare.py
   choice of this example; Tu et al. do not state a DMD rank.
 - `--digits 17` writes the CSV results with all their digits, for the
   comparison.
-- FluidModes plots the modes of a table as images only if each row holds one
-  field, so this example shows the POD energies and the DMD eigenvalues, but
-  not the modes.
+- This example shows the POD energies and the DMD eigenvalues, but not the
+  modes. Each mode holds `u` followed by `v`;
+  [Preparing your data](../../docs/6_preparing-your-data.md#turning-modes-back-into-fields)
+  shows how to plot the two parts.
 - `reference.py` computes POD and exact DMD directly with NumPy, without
   FluidModes, and `compare.py` prints the differences between the two.
 

@@ -82,8 +82,8 @@ frequency `f = 0.165396`, close to the expected Strouhal number `St ≈ 0.16`.
 
 ![DMD mode 10, the shedding mode](figures/dmd_mode_10.png)
 
-The real and imaginary parts of the shedding mode show the vortex street a
-quarter period apart.
+The real and imaginary parts of the shedding mode are two snapshots of the
+travelling pattern of the vorticity fluctuations, a quarter period apart.
 
 ## References
 

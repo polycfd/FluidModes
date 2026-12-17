@@ -40,7 +40,8 @@ Before anything else, check that your snapshots can show what you are looking fo
 ### 2. Prepare and look at your data
 
 Write the data as described on [page 6](6_preparing-your-data.md), then look at them
-before analyzing them: plot a few snapshots and the time signals at a few points. Is
+before analyzing them: plot a few snapshots and the time signals at a few points, as in
+[Looking at your data](6_preparing-your-data.md#looking-at-your-data). Is
 there a clear oscillation, a slow drift, sudden jumps, or regions without data? Watch
 in particular for:
 
@@ -122,12 +123,13 @@ what you may record yourself. In the example's folder, after `python prepare_dat
 these commands run the three methods:
 
 ```bash
-fluidmodes pod data/piv.csv --output piv_pod
+fluidmodes pod data/piv.csv --rank 50 --output piv_pod
 fluidmodes dmd data/piv.csv --rank 12 --output piv_dmd
 fluidmodes spod data/piv.csv --block-size 128 --output piv_spod
 ```
 
-The six steps above then give:
+`--rank 50` keeps the energy spectrum readable; the energy fractions remain shares of
+the total energy of all 2000 modes. The six steps above then give:
 
 1. **Sampling:** 20 snapshots per second, so the Nyquist frequency is 10 Hz. The vortex
    shedding, at about 0.9 Hz, gets about 22 snapshots per period, and the 2000
@@ -136,21 +138,37 @@ The six steps above then give:
    points ([page 6](6_preparing-your-data.md#turning-modes-back-into-fields) plots them
    as fields). Both have the same units, so they need no scaling. The cylinder and its
    shadow, where the laser does not light the flow, are zero in every snapshot and do not
-   affect the results.
+   affect the results. Along the edge of the shadow and at a few other points, single
+   vectors are zero in only some snapshots, 0.006 % of all values. Such gaps add
+   fluctuations that are not in the flow
+   ([page 6](6_preparing-your-data.md#different-variables-non-uniform-grids-and-masks)),
+   but here too few to matter: interpolating them in time changes the energy share of
+   modes 1 and 2 from 64.2 % to 64.3 %.
 3. **POD:** modes 1 and 2 form a pair with 64.2 % of the energy: the vortex street.
-   After them, the energy fraction drops by a factor of 8 and then decreases smoothly
-   over all remaining modes, without levelling off: the measurement noise is spread over
-   all of them. The coefficient of mode 1 oscillates at 0.89 Hz, with a resolution of
-   0.01 Hz.
+   After them, the energy fraction drops by a factor of 8 and then decreases smoothly,
+   without levelling off. The spectra of the first example and of the cylinder wake
+   ([page 3](3_pod.md#a-real-flow-the-wake-behind-a-cylinder)) end in a flat floor of
+   noise or rounding errors; here, the measurement noise is spread over all 2000 modes.
+   The coefficient of mode 1 oscillates at 0.89 Hz, with a resolution of 0.01 Hz.
+
+   ![POD energy spectrum of the PIV data, modes 1 to 50](figures/interpretation/piv_pod_energy.png)
+
 4. **DMD and SPOD:** following the procedure for noisy data, DMD gives the shedding at
-   0.88 to 0.90 Hz for the ranks 4, 6, …, 16 ([page 4](4_dmd.md#choosing-the-rank)), at
-   rank 12 at 0.8975 Hz; its growth rates change with the rank and are not reliable. For
-   SPOD, the recipe of [page 5](5_spod.md#choosing-the-block-size) suggests about 30
-   blocks, $N_b \approx 2000/15 \approx 133$. A block size of 128 gives 30 blocks and
+   0.88 to 0.90 Hz for the ranks 4, 6, …, 16 ([page 4](4_dmd.md#choosing-the-rank)),
+   and at 0.8975 Hz for rank 12. Unlike those of the simulated cylinder wake on page 4, the
+   eigenvalues do not form a clean set of harmonics on the unit circle: they lie on or
+   just inside it, with two close pairs near the shedding frequency, at 0.90 and 0.87 Hz.
+   Their growth rates change with the rank and are not reliable.
+
+   ![DMD eigenvalues of the PIV data at rank 12](../examples/experimental_cylinder_piv/figures/dmd_eigenvalues.png)
+
+   For SPOD, the recipe of [page 5](5_spod.md#choosing-the-block-size) suggests about
+   30 blocks, $N_b \approx 2000/15 \approx 133$. A block size of 128 gives 30 blocks and
    $\Delta f = 1/(128 \times 0.05\,\mathrm{s}) \approx 0.16$ Hz. The spectrum peaks at
    0.94 Hz, and its neighbour at 0.78 Hz reaches 62 % of the peak: the shedding
-   frequency lies between the two. At the peak, mode 1 carries 35 times the energy of
-   mode 2: a single structure, the vortex street.
+   frequency lies between the two, and the peak is lower than the energy of the
+   shedding ([page 5](5_spod.md#blocks-overlap-and-frequencies)). At the peak, mode 1
+   carries 35 times the energy of mode 2: a single structure, the vortex street.
 5. **Cross-check:** the POD coefficient (0.89 Hz), DMD (0.88 to 0.90 Hz), and SPOD
    (between 0.78 and 0.94 Hz) agree, each within its resolution.
 6. **Robustness:** analyzed separately, the two halves of the record give 0.90 and

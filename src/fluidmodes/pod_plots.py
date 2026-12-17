@@ -45,7 +45,7 @@ def plot_spatial_mode(result: PODResult, mode_number: int, path: str | Path) -> 
     else:
         axis.plot(np.arange(mode.size), mode)
         axis.set_xlabel("Degree-of-freedom index")
-        axis.set_ylabel("Mode amplitude")
+        axis.set_ylabel("Mode value")
     axis.set_title(f"POD mode {mode_number}")
     figure.tight_layout()
     figure.savefig(path, dpi=150, bbox_inches="tight")

@@ -37,7 +37,7 @@ def draw_mode_image(figure: Figure, axis: Axes, values: np.ndarray, spatial_shap
     colour_bar_axis = make_axes_locatable(axis).append_axes(
         "right", size=COLOUR_BAR_WIDTH, pad=COLOUR_BAR_PAD
     )
-    figure.colorbar(image, cax=colour_bar_axis, label="Mode amplitude")
+    figure.colorbar(image, cax=colour_bar_axis, label="Mode value")
     axis.set_xlabel("x index")
     axis.set_ylabel("y index")
 

@@ -29,8 +29,10 @@ Two consequences matter when you prepare your data:
   grid points by cell area or volume. The sections below show how to account for that
   when it matters.
 
-The modes are spatial patterns, so the methods need many degrees of freedom. A single
-probe signal has only one: POD then gives a single mode whose coefficient is the signal
+The modes are spatial patterns, so the methods need many degrees of freedom. With
+$n_\mathrm{dof}$ of them, DMD finds at most $n_\mathrm{dof}$ modes, that is, at most
+about $n_\mathrm{dof}/2$ oscillations, and SPOD at most $n_\mathrm{dof}$ modes per
+frequency. A single probe signal has only one: POD then gives a single mode whose coefficient is the signal
 minus its mean (possibly with the opposite sign), DMD gives a single mode with a real
 eigenvalue, while an oscillation needs a pair of modes
 ([page 4](4_dmd.md#pairs-of-modes)), and SPOD stops with an error. To find the
@@ -88,8 +90,7 @@ They use the mean spacing of the $n_t$ time values as the time step,
 and require every time value to lie within $0.01\,\Delta t$ of the even grid
 $t_\mathrm{first} + k\,\Delta t$ ($k = 0, 1, \dots, n_t - 1$). This accepts time
 columns that were rounded to a few decimals, but rejects missing or irregularly spaced
-snapshots. A timing error of $0.01\,\Delta t$ shifts the phase of the fastest resolvable
-oscillation, at frequency $1/(2\Delta t)$, by at most 1.8°. If your snapshots are not
+snapshots. If your snapshots are not
 evenly spaced, interpolate them onto an even time grid before using DMD or SPOD.
 [POD](3_pod.md) does not use the time values in its calculation and accepts uneven
 spacing.
@@ -148,8 +149,7 @@ for example with increasing $y$, reverse it before writing the table, with
 `--grid-shape` only changes the plots: the results are the same up to round-off.
 
 **Several variables per row.** For several variables at the same points, such as two
-velocity components, write them one after the other. FluidModes then plots their modes
-as lines, because `--grid-shape` describes one field per row:
+velocity components, write them one after the other:
 
 ```python
 import numpy as np
@@ -161,8 +161,39 @@ np.savetxt("velocity.csv", rows, delimiter=",", header=header, comments="")
 ```
 
 Each row then contains `time`, the `ny × nx` values of `u`, and the `ny × nx` values of
-`v`. CSV files are large: `np.savetxt` writes about 25 characters per value, so a table
-takes about three times as much space as the same numbers in binary form.
+`v`. Without `--grid-shape`, FluidModes plots their modes as lines. Because `u` and `v`
+lie on the same grid, `--grid-shape` with twice the number of rows, `2·ny nx`, shows
+each mode as one image, `u` above `v`, with a common colour scale; to plot them
+separately, see [Turning modes back into fields](#turning-modes-back-into-fields). CSV
+files are large: `np.savetxt` writes about 25 characters per value, so a table takes
+about three times as much space as the same numbers in binary form.
+
+### Looking at your data
+
+Before analyzing a table, look at it ([page 7](7_interpretation.md#2-prepare-and-look-at-your-data)):
+plot the time signals at a few points and a snapshot as a field. For the table of
+fields of 50 rows of 80 points written above:
+
+```python
+import matplotlib.pyplot as plt
+import numpy as np
+
+table = np.loadtxt("pressure.csv", delimiter=",", skiprows=1, ndmin=2)
+time, values = table[:, 0], table[:, 1:]       # one row per snapshot, one column per point
+
+figure, (signals, field) = plt.subplots(2, 1, figsize=(7, 7), layout="constrained")
+for column in (0, values.shape[1] // 2):       # two points: the first and one in the middle
+    signals.plot(time, values[:, column], label=f"q{column + 1}")
+signals.set_xlabel("time")
+signals.legend()
+image = field.imshow(values[0].reshape(50, 80))   # the first snapshot as a field
+field.set_title("snapshot at the first time")
+figure.colorbar(image, ax=field)
+figure.savefig("data.png", dpi=150)
+```
+
+Look for a clear oscillation, a slow drift, sudden jumps, or regions without data. For
+two variables per row, reshape `values[0, :n]` and `values[0, n:]` with `n = ny * nx`.
 
 ### Turning modes back into fields
 

@@ -15,8 +15,9 @@ patterns**, called **modes**, each multiplied by a **strength that changes in ti
 Here $\phi_k$ is a mode and $a_k(t)$ its strength. (When the mean of the snapshots is
 subtracted first, as POD and SPOD do by default, the sum describes the snapshot minus
 the mean.) The methods differ in how they choose the modes and in how the strengths may
-change: in POD, the modes are ranked by their energy; in DMD and SPOD, the strength of
-each mode oscillates at a single frequency, and in DMD it may also grow or decay.
+change: in POD, the modes are ranked by their energy; in DMD, the strength of each mode
+oscillates at a single frequency and may grow or decay; and SPOD finds, separately at
+each frequency, the patterns that carry the most energy on average.
 (Engineers who know *modal analysis* from structural mechanics, where it finds the
 vibration modes of a structure, will recognize the idea; here, the modes are found from
 measured or simulated data.)
@@ -78,11 +79,9 @@ FluidModes uses two versions of the energy:
 - **SPOD** uses the **time-averaged** energy: the same sum divided by the number of
   snapshots $n_t$, that is, the mean square of the fluctuations, summed over all degrees
   of freedom. It does not grow with the length of the record, so it can be compared
-  between records. SPOD distributes it over the frequencies; energy plotted against
-  frequency is called a **spectrum**. SPOD's values over all frequencies add up to
-  somewhat more than the time-averaged energy, about 1.4 times, because SPOD also shows
-  each oscillation, weaker, at the neighbouring frequencies
-  ([page 5](5_spod.md#the-first-example-revisited)).
+  between records. SPOD distributes it over the frequencies, though not exactly
+  ([page 5](5_spod.md#the-first-example-revisited) explains why); energy plotted against
+  frequency is called a **spectrum**.
 
 For a single oscillation of amplitude $A$ at one point, the time-averaged energy is its
 mean square, $A^2/2$. Wave 1 of the example, with the amplitude 1 at 64 probes,
@@ -330,7 +329,7 @@ following pages.
 | **Rank** | The number of modes kept. Fewer modes give a simpler description, which leaves out weak patterns and noise. |
 | **Frequency and growth rate** | How fast a structure oscillates, and how fast it grows (positive) or decays (negative). In DMD, frequencies come in pairs $+f$ and $-f$. |
 | **DMD eigenvalue** | A complex number per DMD mode: its distance from zero gives the growth or decay per time step, its angle the frequency. |
-| **SPOD eigenvalue** | The energy of an SPOD mode at one frequency. For a single oscillation, the peak value is its time-averaged energy; summed over all frequencies, the values are about 1.4 times the time-averaged energy. |
+| **SPOD eigenvalue** | The average energy of an SPOD mode at one frequency. For a single oscillation at one of the frequencies that SPOD resolves, the peak value is its time-averaged energy; between two of them, the peak is lower and shared with the neighbouring frequency. |
 | **Spectrum** | A quantity, such as energy, plotted against frequency. (POD's energy spectrum is plotted against the mode number instead.) |
 | **Block** | A piece of the record that SPOD analyzes; SPOD averages over all blocks. |
 | **Nyquist frequency** | $1/(2\Delta t)$ for the time step $\Delta t$: snapshots can only represent oscillations below it, and faster ones appear at false, lower frequencies (see [Sampling](#sampling)). |

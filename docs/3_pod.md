@@ -41,10 +41,8 @@ all 320 snapshots, of its squared coefficient. A coefficient that oscillates wit
 amplitude $\sqrt{32} \approx 5.66$ has the mean square 16, so mode 1 has the energy
 $320 \times 16 = 5120$ (FluidModes gives 5142, because of the noise). The total energy
 of the fluctuations is 12 867: 10 240 for wave 1 ($64 \times 320 \times \tfrac{1}{2}$),
-2560 for wave 2, and 67 from the noise. Of these 67, 50 are the squares of the noise
-itself; the other 17 are the products $2 \times \text{wave} \times \text{noise}$ in the
-squares of the data, which cancel on average but not exactly in a finite record. Mode 1
-therefore has $5142 / 12\,867 = 40.0$ % of the energy.
+2560 for wave 2, and the noise adds 67. Mode 1 therefore has $5142 / 12\,867 = 40.0$ %
+of the energy.
 
 **The sign is arbitrary.** Multiplying a mode and its coefficient by $-1$ does not change
 their product, so POD may return either sign, and your plots may look flipped.
@@ -54,10 +52,25 @@ their product, so POD may return either sign, and your plots may look flipped.
 
 The [cylinder-wake example](../examples/cylinder_wake/) analyzes the vorticity field
 behind a circular cylinder at Reynolds number 100, where vortices are shed alternately
-from the top and bottom of the cylinder and travel downstream. The figures below are
-drawn by FluidModes; the example's README gives the commands. An independent
-calculation with NumPy gives the same energies and modes, up to the sign of each mode,
-to within rounding errors.
+from the top and bottom of the cylinder and travel downstream. Apart from the first
+one, the figures below are drawn by FluidModes; the example's README gives the
+commands. An independent calculation with NumPy gives the same energies and modes, up to
+the sign of each mode, to within rounding errors.
+
+First, **the data**. The figure below shows, from top to bottom, the first snapshot, the
+mean of all 151 snapshots, and their difference, the fluctuation, which POD analyzes.
+The flow goes from left to right, and the white disc on the left is the cylinder; the
+axes count the grid points, along the flow ($x$) and across it ($y$, counted from the
+top). Red and blue mark vorticity of opposite signs, that is, fluid that rotates in
+opposite directions. Near the cylinder, the vorticity reaches about ±18; the colour
+scale of the first two panels ends at ±4, so that the wake remains visible. The figure
+is drawn by [a short script](figures/pod/make_figures.py).
+
+![A snapshot, the mean, and the fluctuation of the vorticity behind the cylinder](figures/pod/cylinder_snapshot_mean_fluctuation.png)
+
+In the snapshot, vortices of opposite sign lie alternately a little above and below the
+centre line. The mean shows the two layers of opposite vorticity that leave the top and
+the bottom of the cylinder. The fluctuation is what remains when the mean is removed.
 
 The **energy spectrum** shows the energy fraction of each of the 151 modes, on a
 logarithmic vertical axis:
@@ -72,18 +85,20 @@ From mode 43 on, the energy fractions level off at about $10^{-13}$: the data we
 with 6 significant digits, and these modes describe the resulting rounding errors, not
 flow structures.
 
-The **modes** show where each pattern is strong. In these images, the flow goes from left
-to right, and the white disc on the left is the cylinder; the axes count the grid points,
-along the flow ($x$) and across it ($y$, counted from the top). Red and blue mark regions
-where the mode has opposite signs; since the sign of a mode is arbitrary, only the
-contrast matters:
+The **modes** show where each pattern is strong. The images have the same orientation as
+the figure above. Red and blue mark regions where the mode has opposite signs; since the
+sign of a mode is arbitrary, only the contrast matters:
 
 ![POD mode 1 of the cylinder wake](../examples/cylinder_wake/figures/pod_mode_1.png)
 ![POD mode 2 of the cylinder wake](../examples/cylinder_wake/figures/pod_mode_2.png)
 
-Modes 1 and 2 show the alternating vortices of the wake. Mode 2 is mode 1 shifted
-downstream by about a quarter of the distance between two vortices of the same sign: the
-same quarter-wavelength shift as in the first example.
+Like the fluctuation, the modes are not pictures of the vortices: they are patterns of
+the deviation from the mean. Modes 1 and 2 show a row of regions centred on the centre
+line, alternately positive and negative along the flow, and the same above and below
+it. Mode 2 is mode 1 shifted downstream by about a quarter of the
+distance between two regions of the same sign: the same quarter-wavelength shift as in
+the first example. With coefficients that oscillate a quarter period apart, the pair
+makes this pattern travel downstream with the vortices.
 
 
 ## How POD works
@@ -252,8 +267,7 @@ A mode plot shows the pattern $\phi_k$: an image for PNG input and for tables re
 `--grid-shape`, otherwise a line over the degree-of-freedom index (the data columns of
 the table, counted from 0). Images show positive values in red and negative values in
 blue, on a colour scale symmetric about zero. Regions with large positive or negative
-values are where the mode contributes most. The axis or colour bar labelled *Mode
-amplitude* gives these values of the mode, not the amplitude of an oscillation.
+values are where the mode contributes most.
 
 A coefficient plot shows $a_k(t)$, the strength of mode $k$ in each snapshot. A periodic
 flow gives nearly sinusoidal coefficients, as in the first example; irregular
