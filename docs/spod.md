@@ -79,9 +79,12 @@ FluidModes computes SPOD with [PySPOD](https://github.com/MathEXLab/PySPOD):
 3. **Fourier transform:** in every block, the time signal at each degree of freedom is
    split into sine and cosine waves of the resolved frequencies (a *Fourier transform*).
    Before that, the block is multiplied by a *Hamming window*, a smooth weighting that
-   goes towards zero at the start and end of the block. Without it, the abrupt cut at
-   the block edges would smear the energy of each frequency into its neighbours, an
-   effect called *spectral leakage*. The result is, for every block and every
+   falls from about 1 in the middle of the block to 0.08 at its start and end. Without
+   it, the abrupt cut at the block edges would let the energy of a frequency that lies
+   between two resolved frequencies leak to frequencies far away, an effect called
+   *spectral leakage*. The window keeps this leakage to the nearest few resolved
+   frequencies, at the price of spreading each frequency over its immediate neighbours.
+   The result is, for every block and every
    frequency, one complex spatial field: the amplitude and phase of that frequency at
    every point.
 4. **POD at each frequency:** at each frequency, the fields from all $n_\mathrm{blocks}$
@@ -272,11 +275,15 @@ this means:
 
 - **Units:** the eigenvalues have the units of the squared input data, for example
   m²/s² for velocities.
-- **Coherent oscillations:** a structure $A\,\phi\cos(2\pi f t + \theta)$ with a
-  unit-norm spatial pattern $\phi$, oscillating at a resolved frequency $f$, gives an
-  eigenvalue of $A^2/2$, its mean-square value, up to spectral leakage from other
-  frequencies. The [first example](getting-started.md#spod-which-structures-at-which-frequency)
-  shows this.
+- **Coherent oscillations:** a structure $A\,\mathrm{Re}\{\phi\,e^{i(2\pi f t + \theta)}\}$
+  with a unit-norm spatial pattern $\phi$, oscillating at a resolved frequency $f$
+  between zero and the Nyquist frequency, gives an eigenvalue of $A^2/2$, its mean-square
+  value, up to spectral leakage from other frequencies. This holds for a standing
+  structure (a real $\phi$) and for a travelling one (a complex $\phi$); the
+  [first example](getting-started.md#spod-which-structures-at-which-frequency) shows it
+  for two travelling waves. At zero frequency (without mean subtraction) and at the
+  Nyquist frequency, whose eigenvalues are not doubled (see below), the eigenvalue
+  depends on the phase $\theta$; for a real $\phi$ it is $A^2\cos^2\theta$.
 - **Sum:** the eigenvalues summed over all modes and frequencies are about $c$ times the
   total fluctuation energy (the temporal variance, summed over all degrees of freedom),
   not equal to it. The factor $c$, given below, depends on the block size: 1.38 for

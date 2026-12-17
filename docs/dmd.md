@@ -187,16 +187,20 @@ fluidmodes dmd frames/*.png --dt 0.001 --rank 5 --plot-modes 1 2 --output dmd_ou
 `--rank R` keeps only the `R` most energetic directions of the data when fitting the
 model, and DMD returns `R` modes.
 
-- **Without `--rank`**, DMD returns $\min(n_\mathrm{dof}, n_t - 1)$ modes. This suits
-  data with little noise. If some snapshots are combinations of others, so that they add
-  no new information, FluidModes may stop with a zero-eigenvalue error (see below).
-- **With a small `--rank`**, directions with little energy, which in noisy data mostly
-  contain noise, are left out. Fitting the model to noise produces spurious modes.
+- **Without `--rank`**, DMD returns $\min(n_\mathrm{dof}, n_t - 1)$ modes and fits the
+  model to every direction of the data, also to those that hold only noise or, in clean
+  data with few structures, only rounding errors. These directions produce spurious
+  modes, which can even appear to grow. For example, 30 snapshots of two clean
+  travelling waves at 50 points give 29 modes without `--rank`, some of them growing;
+  with `--rank 4`, DMD finds exactly the two waves.
+- **With `--rank`**, the directions with little energy are left out, and with them the
+  spurious modes.
 
 A good starting point is to run [POD](pod.md) with `--no-subtract-mean` (matching DMD's
 default) and to choose the rank at which the energy spectrum has dropped to the noise
-level. If FluidModes stops with an error about a zero eigenvalue, the growth rate and
-frequency of that mode are undefined; set or reduce `--rank`, or check the input data.
+level. In rare cases, a direction without information gives an eigenvalue of exactly
+zero, whose growth rate and frequency are undefined; FluidModes then stops with an error.
+Set or reduce `--rank`, or check the input data.
 
 ### Mean subtraction
 
@@ -210,12 +214,13 @@ linearly independent, which is common when $n_\mathrm{dof} > n_t$, DMD returns
 $n_t - 1$ eigenvalues exactly on the unit circle, at the frequencies
 
 ```math
-f = \pm\frac{k}{n_t\,\Delta t}, \qquad k = 1, 2, \dots, \lfloor n_t/2 \rfloor ,
+f = \pm\frac{k}{n_t\,\Delta t}, \qquad k = 1, 2, \dots, \left\lfloor \frac{n_t - 1}{2} \right\rfloor ,
 ```
 
-of a discrete Fourier transform of the record (Chen, Tu & Rowley 2012). These
-frequencies are fixed by the record length rather than by the flow, and all growth
-rates are zero, whatever the flow actually does.
+and, if $n_t$ is even, also at $f = 1/(2\Delta t)$. These are the frequencies of a
+discrete Fourier transform of the record (Chen, Tu & Rowley 2012). They are fixed by
+the record length rather than by the flow, and all growth rates are zero, whatever the
+flow actually does.
 
 
 ## Reading the results
