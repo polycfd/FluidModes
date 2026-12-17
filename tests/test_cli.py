@@ -67,8 +67,9 @@ def test_pod_csv_writes_results_with_mean_subtraction_by_default(tmp_path, capsy
         "coefficients.csv",
         "modes.npy",
         "mean.npy",
-        "energy.png",
+        "figures",
     }
+    assert {path.name for path in (output_path / "figures").iterdir()} == {"pod_energy.png"}
     assert np.load(output_path / "modes.npy").shape == (2, 1)
     assert np.allclose(np.load(output_path / "mean.npy"), [2.0, 6.0])
 
@@ -127,8 +128,8 @@ def test_pod_png_requires_dt_and_writes_requested_plots(tmp_path) -> None:
             str(output_path),
         ]
     ) == 0
-    assert (output_path / "mode_1.png").is_file()
-    assert (output_path / "coefficient_1.png").is_file()
+    assert (output_path / "figures" / "pod_mode_1.png").is_file()
+    assert (output_path / "figures" / "pod_coefficient_1.png").is_file()
 
 
 @pytest.mark.parametrize("command", [["pod"], ["dmd"], ["spod", "--block-size", "4"]])
@@ -164,6 +165,74 @@ def test_output_directory_created_during_the_analysis_is_refused(
 
     assert error.value.code == 2
     assert "output directory already exists" in capsys.readouterr().err
+
+
+def test_runs_can_share_a_figures_directory(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:
+    input_path = tmp_path / "snapshots.csv"
+    figures_path = tmp_path / "results" / "figures"
+    write_csv(make_dmd_case().data, input_path)
+
+    for command in ("pod", "dmd"):
+        output_path = tmp_path / "results" / command
+        settings = ["--plot-modes", "1", "--output", str(output_path), "--figures", str(figures_path)]
+        assert main([command, str(input_path), *settings]) == 0
+        assert not (output_path / "figures").exists()
+        assert f"Figures directory: {figures_path}\n" in capsys.readouterr().out
+
+    assert {path.name for path in figures_path.iterdir()} == {
+        "pod_energy.png",
+        "pod_mode_1.png",
+        "dmd_eigenvalues.png",
+        "dmd_mode_1.png",
+    }
+
+
+@pytest.mark.parametrize(
+    ("command", "plot"),
+    [
+        (["pod"], "pod_energy.png"),
+        (["pod", "--plot-coefficients", "2"], "pod_coefficient_2.png"),
+        (["dmd"], "dmd_eigenvalues.png"),
+        (["dmd", "--plot-modes", "2"], "dmd_mode_2.png"),
+        (["spod", "--block-size", "4"], "spod_spectrum.png"),
+        (
+            ["spod", "--block-size", "4", "--plot-frequency", "1", "--plot-frequency", "2", "--plot-modes", "2"],
+            "spod_mode_2_frequency_2.png",
+        ),
+    ],
+)
+def test_a_plot_that_would_be_overwritten_is_refused_before_the_input_is_read(
+    tmp_path, capsys: pytest.CaptureFixture[str], command: list[str], plot: str
+) -> None:
+    figures_path = tmp_path / "figures"
+    figures_path.mkdir()
+    (figures_path / plot).write_text("earlier plot")
+    output_path = tmp_path / "output"
+    # The input does not exist, so only a check made before reading it can report the plot.
+    missing_input = tmp_path / "missing.csv"
+    settings = ["--output", str(output_path), "--figures", str(figures_path)]
+
+    with pytest.raises(SystemExit) as error:
+        main([command[0], str(missing_input), *command[1:], *settings])
+
+    assert error.value.code == 2
+    assert f"plot already exists: {figures_path / plot}" in capsys.readouterr().err
+    assert not output_path.exists()
+    assert (figures_path / plot).read_text() == "earlier plot"
+
+
+def test_a_figures_path_that_is_a_file_is_refused_before_the_input_is_read(
+    tmp_path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    figures_path = tmp_path / "figures"
+    figures_path.write_text("")
+    settings = ["--output", str(tmp_path / "output"), "--figures", str(figures_path)]
+
+    with pytest.raises(SystemExit) as error:
+        main(["pod", str(tmp_path / "missing.csv"), *settings])
+
+    assert error.value.code == 2
+    assert f"figures path exists and is not a directory: {figures_path}" in capsys.readouterr().err
 
 
 def test_pod_rejects_constant_data(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -206,8 +275,9 @@ def test_dmd_csv_writes_results_and_reports_raw_data_by_default(tmp_path, capsys
         "amplitudes.npy",
         "dynamics.npy",
         "reconstruction.npy",
-        "eigenvalues.png",
+        "figures",
     }
+    assert {path.name for path in (output_path / "figures").iterdir()} == {"dmd_eigenvalues.png"}
     assert (output_path / "eigenvalues.csv").read_text().splitlines()[0] == (
         "mode,eigenvalue_real,eigenvalue_imag,growth_rate_per_input_time,"
         "frequency_cycles_per_input_time,amplitude_magnitude,amplitude_real,amplitude_imag"
@@ -282,7 +352,7 @@ def test_dmd_png_requires_dt_and_writes_requested_plot(tmp_path) -> None:
             str(output_path),
         ]
     ) == 0
-    assert (output_path / "mode_1.png").is_file()
+    assert (output_path / "figures" / "dmd_mode_1.png").is_file()
 
 
 def test_dmd_rejects_nonuniform_time_and_existing_output_directory(tmp_path) -> None:
@@ -359,8 +429,11 @@ def test_spod_csv_and_txt_write_expected_results(tmp_path, capsys: pytest.Captur
         "eigenvalues.npy",
         "modes.npy",
         "mean.npy",
-        "spectrum.png",
-        "mode_1_frequency_1.png",
+        "figures",
+    }
+    assert {path.name for path in (csv_output / "figures").iterdir()} == {
+        "spod_spectrum.png",
+        "spod_mode_1_frequency_1.png",
     }
     eigenvalue_table = np.loadtxt(csv_output / "eigenvalues.csv", delimiter=",", skiprows=1)
     assert np.allclose(eigenvalue_table[:, 0], np.arange(51, dtype=float))
@@ -401,7 +474,7 @@ def test_spod_png_requires_dt_and_runs_on_manufactured_frames(tmp_path) -> None:
         ]
     ) == 0
     assert np.load(output_path / "modes.npy").shape == (51, 16, 1)
-    assert (output_path / "mode_1_frequency_1.png").is_file()
+    assert (output_path / "figures" / "spod_mode_1_frequency_1.png").is_file()
 
 
 def test_spod_reports_zero_energy_modes_and_refuses_to_plot_them(
@@ -435,7 +508,7 @@ def test_spod_reports_zero_energy_modes_and_refuses_to_plot_them(
     output = capsys.readouterr().out
     assert "Zero-energy mode 3 (saved as NaN): 2 of 3 frequencies" in output
     assert "Requested plot frequency 1; selected nearest bin 1.04167." in output
-    assert (tmp_path / "spod_output" / "mode_3_frequency_1.png").is_file()
+    assert (tmp_path / "spod_output" / "figures" / "spod_mode_3_frequency_1.png").is_file()
 
     with pytest.raises(SystemExit) as error:
         run_spod("refused_output", "--plot-frequency", "2.1", "--plot-modes", "3")

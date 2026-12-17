@@ -87,9 +87,10 @@ fluidmodes pod frames/*.png --dt 0.001 --rank 5 --plot-modes 1 2
 A POD run writes retained singular values and energy fractions
 (`singular_values.csv`, `energy.csv`), time-indexed coefficients
 (`coefficients.csv`), spatial modes (`modes.npy`), and an energy plot
-(`energy.png`). It also writes `mean.npy` when mean subtraction is used.
-Optional `--plot-modes` and `--plot-coefficients` write the selected one-based
-mode plots.
+(`figures/pod_energy.png`). It also writes `mean.npy` when mean subtraction is
+used. Optional `--plot-modes` and `--plot-coefficients` plot the selected
+one-based modes and coefficients (`figures/pod_mode_N.png`,
+`figures/pod_coefficient_N.png`).
 
 `modes.npy` has shape `(n_dof, r)`, where `r` is the retained rank. Each column
 is one spatial POD mode, and rows follow the input DOF/state-column order. For
@@ -132,11 +133,13 @@ fluidmodes spod frames/*.png --dt 0.01 --block-size 100 --plot-frequency 5 --plo
 
 An SPOD run writes `eigenvalues.csv` and `eigenvalues.npy` with one row per
 frequency and a leading
-`frequency_cycles_per_input_time` column, `modes.npy`, and `spectrum.png`.
-`mean.npy` is written only if mean subtraction was used. `modes.npy` has shape
-`(n_frequency, n_dof, n_modes_saved)`; its modes are complex and therefore
-selected plots show their real and imaginary parts. Requested plot frequencies
-are matched to the nearest available spectral bin.
+`frequency_cycles_per_input_time` column, `modes.npy`, and
+`figures/spod_spectrum.png`. `mean.npy` is written only if mean subtraction was
+used. `modes.npy` has shape `(n_frequency, n_dof, n_modes_saved)`; its modes are
+complex and therefore selected plots show their real and imaginary parts.
+Requested plot frequencies are matched to the nearest available spectral bin.
+Mode `M` at the `K`-th `--plot-frequency` is plotted to
+`figures/spod_mode_M_frequency_K.png`.
 
 The deterministic manufactured SPOD case contains coherent standing-wave
 structures at 5 and 12 cycles per input-time unit. With `--block-size 100` and
@@ -174,7 +177,7 @@ fluidmodes dmd frames/*.png --dt 0.001 --plot-modes 1 2 --output dmd_output
 
 Each DMD run writes `eigenvalues.csv`, `eigenvalues.npy`, `modes.npy`,
 `amplitudes.npy`, `dynamics.npy`, and `reconstruction.npy`, plus an eigenvalue
-plot (`eigenvalues.png`). These NPY arrays are generally
+plot (`figures/dmd_eigenvalues.png`). These NPY arrays are generally
 complex-valued. `eigenvalues.npy` has shape `(n_modes,)` and contains the
 discrete eigenvalue array itself. `modes.npy` has shape `(n_dof, n_modes)`,
 `amplitudes.npy` has shape `(n_modes,)`, and both `dynamics.npy` and
@@ -184,7 +187,8 @@ respectively. `mean.npy` is written only when mean subtraction was used.
 components, `growth_rate_per_input_time`, signed
 `frequency_cycles_per_input_time`, and amplitude. The growth-rate and
 frequency summary is in this CSV file; it is not part of `eigenvalues.npy`.
-Selected mode plots show the real and imaginary components separately. 
+Selected mode plots (`figures/dmd_mode_N.png`) show the real and imaginary
+components separately.
 
 The deterministic manufactured DMD case comprises two real-valued conjugate
 mode pairs with prescribed eigenvalues, signed frequencies, and growth rates;
@@ -216,6 +220,18 @@ fluidmodes spod --help
 
 `pod`, `spod`, and `dmd` are available for CSV, TXT, and grayscale PNG
 sequences.
+
+Each run writes its results to a new output directory (`--output`) and its
+plots to `figures/` in that directory. The plot names start with the method:
+`pod_`, `dmd_`, or `spod_`. `--figures DIR` writes the plots to `DIR` instead.
+`DIR` may already exist, so several runs can share it:
+
+```bash
+fluidmodes pod snapshots.csv --output results/pod --figures results/figures
+fluidmodes dmd snapshots.csv --output results/dmd --figures results/figures
+```
+
+A run stops before the analysis if one of its plots is already there.
 
 ## Author
 

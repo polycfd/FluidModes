@@ -28,6 +28,11 @@ from fluidmodes.tabular import read_csv, read_txt
 # appear (for example, 3 * 0.1 is written as 0.3). Computed results follow --digits.
 COORDINATE_FORMAT = "%.15g"
 
+FIGURES_HELP = (
+    "Directory for the plots (default: OUTPUT/figures). It may already exist; the run stops "
+    "before the analysis if one of its plots is already there."
+)
+
 
 def build_parser() -> argparse.ArgumentParser:
     """Create the FluidModes argument parser."""
@@ -65,10 +70,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_false",
         help="Analyze the input snapshots without temporal mean subtraction.",
     )
-    pod_parser.set_defaults(subtract_mean=True, handler=_run_pod)
+    pod_parser.set_defaults(subtract_mean=True, handler=_run_pod, plot_paths=_pod_plot_paths)
     pod_parser.add_argument(
         "--output", type=Path, default=Path("pod_output"), help="New output directory (default: pod_output)."
     )
+    pod_parser.add_argument("--figures", type=Path, metavar="DIR", help=FIGURES_HELP)
     pod_parser.add_argument(
         "--digits",
         type=int,
@@ -108,6 +114,7 @@ def build_parser() -> argparse.ArgumentParser:
     dmd_parser.add_argument(
         "--output", type=Path, default=Path("dmd_output"), help="New output directory (default: dmd_output)."
     )
+    dmd_parser.add_argument("--figures", type=Path, metavar="DIR", help=FIGURES_HELP)
     dmd_parser.add_argument(
         "--digits",
         type=int,
@@ -117,7 +124,7 @@ def build_parser() -> argparse.ArgumentParser:
     dmd_parser.add_argument(
         "--plot-modes", nargs="+", type=int, metavar="MODE", help="One-based mode numbers to plot."
     )
-    dmd_parser.set_defaults(handler=_run_dmd)
+    dmd_parser.set_defaults(handler=_run_dmd, plot_paths=_dmd_plot_paths)
 
     spod_parser = subparsers.add_parser("spod", help="Run standard batch SPOD analysis.")
     spod_parser.add_argument("inputs", nargs="+", type=Path, help="One CSV/TXT file or PNG frames.")
@@ -153,6 +160,7 @@ def build_parser() -> argparse.ArgumentParser:
     spod_parser.add_argument(
         "--output", type=Path, default=Path("spod_output"), help="New output directory (default: spod_output)."
     )
+    spod_parser.add_argument("--figures", type=Path, metavar="DIR", help=FIGURES_HELP)
     spod_parser.add_argument(
         "--digits",
         type=int,
@@ -169,7 +177,7 @@ def build_parser() -> argparse.ArgumentParser:
     spod_parser.add_argument(
         "--plot-modes", nargs="+", type=int, metavar="MODE", help="One-based saved mode numbers to plot."
     )
-    spod_parser.set_defaults(subtract_mean=True, handler=_run_spod)
+    spod_parser.set_defaults(subtract_mean=True, handler=_run_spod, plot_paths=_spod_plot_paths)
 
     return parser
 
@@ -178,9 +186,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the FluidModes command-line interface."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    # Refuse existing results and invalid output settings before the input is read.
+    # Refuse existing results, plots that would be overwritten, and invalid output settings
+    # before the input is read.
     if args.output.exists():
         parser.error(f"output directory already exists: {args.output}")
+    if args.figures is None:
+        args.figures = args.output / "figures"
+    if args.figures.exists() and not args.figures.is_dir():
+        parser.error(f"figures path exists and is not a directory: {args.figures}")
+    for path in args.plot_paths(args).values():
+        if path.exists():
+            parser.error(f"plot already exists: {path}")
     # 17 significant digits are enough to read every double back unchanged.
     if not 1 <= args.digits <= 17:
         parser.error(f"--digits must be between 1 and 17, but {args.digits} was given.")
@@ -199,8 +215,10 @@ def _run_pod(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 
     _validate_plot_modes(args.plot_modes, result.rank, parser)
     _validate_plot_modes(args.plot_coefficients, result.rank, parser)
-    _create_output_directory(args.output, parser)
-    _write_pod_output(result, args.output, args.plot_modes, args.plot_coefficients, args.digits)
+    _create_output_directories(args, parser)
+    _write_pod_output(
+        result, args.output, args.plot_paths(args), args.plot_modes, args.plot_coefficients, args.digits
+    )
 
     print(f"DOFs: {result.modes.shape[0]}")
     print(f"Snapshots: {result.time.size}")
@@ -208,6 +226,7 @@ def _run_pod(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     print(f"Temporal mean subtracted: {'yes' if result.mean is not None else 'no'}")
     print(f"Retained energy fraction: {np.sum(result.energy_fractions):.6g}")
     print(f"Output directory: {args.output}")
+    print(f"Figures directory: {args.figures}")
     return 0
 
 
@@ -219,8 +238,8 @@ def _run_dmd(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         parser.error(str(error))
 
     _validate_plot_modes(args.plot_modes, result.rank, parser)
-    _create_output_directory(args.output, parser)
-    _write_dmd_output(result, args.output, args.plot_modes, args.digits)
+    _create_output_directories(args, parser)
+    _write_dmd_output(result, args.output, args.plot_paths(args), args.plot_modes, args.digits)
 
     print(f"DOFs: {result.modes.shape[0]}")
     print(f"Snapshots: {result.time.size}")
@@ -228,6 +247,7 @@ def _run_dmd(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     print(f"Time step: {result.time_step:.6g}")
     print(f"Temporal mean subtracted: {'yes' if result.mean is not None else 'no'}")
     print(f"Output directory: {args.output}")
+    print(f"Figures directory: {args.figures}")
     return 0
 
 
@@ -260,8 +280,10 @@ def _run_spod(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
                     f"{result.frequencies[frequency_index]:.6g} (nearest to {frequency:.6g}); "
                     "its shape is undefined and cannot be plotted."
                 )
-    _create_output_directory(args.output, parser)
-    _write_spod_output(result, args.output, args.plot_frequency, args.plot_modes, args.digits)
+    _create_output_directories(args, parser)
+    _write_spod_output(
+        result, args.output, args.plot_paths(args), args.plot_frequency, args.plot_modes, args.digits
+    )
 
     print(f"DOFs: {result.modes.shape[1]}")
     print(f"Snapshots: {data.t.size}")
@@ -280,16 +302,22 @@ def _run_spod(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
             )
     print(f"Long-time mean subtracted: {'yes' if result.mean is not None else 'no'}")
     print(f"Output directory: {args.output}")
+    print(f"Figures directory: {args.figures}")
     return 0
 
 
-def _create_output_directory(output: Path, parser: argparse.ArgumentParser) -> None:
-    """Create the output directory, whose absence main() checked before the analysis."""
+def _create_output_directories(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
+    """Create the output directory and the figures directory.
+
+    main() checked the absence of the output directory before the analysis; the figures
+    directory may already exist.
+    """
     try:
-        output.mkdir(parents=True)
+        args.output.mkdir(parents=True)
     except FileExistsError:
         # Created by another program while the analysis was running.
-        parser.error(f"output directory already exists: {output}")
+        parser.error(f"output directory already exists: {args.output}")
+    args.figures.mkdir(parents=True, exist_ok=True)
 
 
 def _read_input(args: argparse.Namespace, parser: argparse.ArgumentParser, analysis_name: str):
@@ -341,9 +369,38 @@ def _validate_plot_modes(
         parser.error(f"requested mode numbers must be between 1 and {rank}.")
 
 
+# The paths of a run's plots follow from its options alone, so main() can refuse to overwrite a
+# plot before the analysis. The writers take the paths from the same functions.
+
+
+def _pod_plot_paths(args: argparse.Namespace) -> dict[str, Path]:
+    """Return the paths of the plots a POD run writes, by plot name."""
+    names = [
+        "energy",
+        *(f"mode_{number}" for number in args.plot_modes or ()),
+        *(f"coefficient_{number}" for number in args.plot_coefficients or ()),
+    ]
+    return {name: args.figures / f"pod_{name}.png" for name in names}
+
+
+def _dmd_plot_paths(args: argparse.Namespace) -> dict[str, Path]:
+    """Return the paths of the plots a DMD run writes, by plot name."""
+    names = ["eigenvalues", *(f"mode_{number}" for number in args.plot_modes or ())]
+    return {name: args.figures / f"dmd_{name}.png" for name in names}
+
+
+def _spod_plot_paths(args: argparse.Namespace) -> dict[str, Path]:
+    """Return the paths of the plots an SPOD run writes, by plot name."""
+    names = ["spectrum"]
+    for frequency_index in range(1, len(args.plot_frequency or ()) + 1):
+        names += [f"mode_{number}_frequency_{frequency_index}" for number in args.plot_modes or (1,)]
+    return {name: args.figures / f"spod_{name}.png" for name in names}
+
+
 def _write_pod_output(
     result: PODResult,
     output_directory: Path,
+    plot_paths: dict[str, Path],
     plot_modes: list[int] | None,
     plot_coefficients: list[int] | None,
     digits: int,
@@ -384,17 +441,19 @@ def _write_pod_output(
     if result.mean is not None:
         np.save(output_directory / "mean.npy", result.mean)
 
-    plot_energy_spectrum(result, output_directory / "energy.png")
+    plot_energy_spectrum(result, plot_paths["energy"])
     for mode_number in plot_modes or ():
-        plot_spatial_mode(result, mode_number, output_directory / f"mode_{mode_number}.png")
+        plot_spatial_mode(result, mode_number, plot_paths[f"mode_{mode_number}"])
     for mode_number in plot_coefficients or ():
-        plot_temporal_coefficient(
-            result, mode_number, output_directory / f"coefficient_{mode_number}.png"
-        )
+        plot_temporal_coefficient(result, mode_number, plot_paths[f"coefficient_{mode_number}"])
 
 
 def _write_dmd_output(
-    result: DMDResult, output_directory: Path, plot_modes: list[int] | None, digits: int
+    result: DMDResult,
+    output_directory: Path,
+    plot_paths: dict[str, Path],
+    plot_modes: list[int] | None,
+    digits: int,
 ) -> None:
     from fluidmodes.dmd_plots import plot_eigenvalues, plot_spatial_mode
 
@@ -431,14 +490,15 @@ def _write_dmd_output(
     if result.mean is not None:
         np.save(output_directory / "mean.npy", result.mean)
 
-    plot_eigenvalues(result, output_directory / "eigenvalues.png")
+    plot_eigenvalues(result, plot_paths["eigenvalues"])
     for mode_number in plot_modes or ():
-        plot_spatial_mode(result, mode_number, output_directory / f"mode_{mode_number}.png")
+        plot_spatial_mode(result, mode_number, plot_paths[f"mode_{mode_number}"])
 
 
 def _write_spod_output(
     result: SPODResult,
     output_directory: Path,
+    plot_paths: dict[str, Path],
     plot_frequencies: list[float] | None,
     plot_modes: list[int] | None,
     digits: int,
@@ -463,7 +523,7 @@ def _write_spod_output(
     if result.mean is not None:
         np.save(output_directory / "mean.npy", result.mean)
 
-    plot_eigenvalue_spectrum(result, output_directory / "spectrum.png")
+    plot_eigenvalue_spectrum(result, plot_paths["spectrum"])
     if plot_frequencies is not None:
         for frequency_index, frequency in enumerate(plot_frequencies, start=1):
             for mode_number in plot_modes or (1,):
@@ -471,7 +531,7 @@ def _write_spod_output(
                     result,
                     frequency,
                     mode_number,
-                    output_directory / f"mode_{mode_number}_frequency_{frequency_index}.png",
+                    plot_paths[f"mode_{mode_number}_frequency_{frequency_index}"],
                 )
                 print(
                     f"Requested plot frequency {frequency:.6g}; selected nearest bin {selected_frequency:.6g}."
