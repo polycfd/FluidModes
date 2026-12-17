@@ -37,11 +37,10 @@ Mach 0.9 turbulent-jet LES dataset with SPOD and compares FluidModes with an
 independent method-of-snapshots SPOD implementation.
 
 The [experimental cylinder-PIV example](examples/experimental_cylinder_piv/)
-analyzes POD and DMD of 2,000 time-resolved `Re = 413` PIV snapshots. It uses
-two-component `[u; v]` velocity states and independent NumPy POD/exact-DMD
-references. The leading POD coefficient peaks at `0.890 Hz`, close to the
-published `0.889 Hz` vortex-shedding frequency, and the fixed rank-12 DMD
-result contains the coherent wake mode at `0.89748 Hz`.
+analyzes POD and DMD of 2,000 time-resolved `Re = 413` PIV snapshots of the
+two velocity components. It compares FluidModes with an independent
+calculation with NumPy. The rank-12 DMD contains an oscillating pair at
+`0.897 Hz`, close to the published vortex-shedding frequency of `0.889 Hz`.
 
 ## PNG sequences and preprocessing
 

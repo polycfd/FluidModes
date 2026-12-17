@@ -1,99 +1,90 @@
-# Experimental cylinder-PIV POD and DMD validation
+# Cylinder wake from PIV: POD and DMD
 
-This example analyzes 2,000 time-resolved PIV snapshots of the wake behind a
-cylinder at `Re = 413`. The data are the planar PIV measurements of Shang and
-Tu. FluidModes POD and DMD results are compared with independent NumPy
-calculations, and the recovered wake frequency is compared with the `0.889 Hz`
-value reported by Tu, Rowley, Kutz, and Shang (2014).
+This example applies POD and DMD to velocity fields of the flow past a cylinder
+at `Re = 413`, measured with particle image velocimetry (PIV) by J. Shang and
+J. Tu. The results of FluidModes are checked against an independent
+calculation with NumPy.
 
-Download `cylinder_vel.mat` from the official
-[Zenodo DOI 10.5281/zenodo.20765567](https://doi.org/10.5281/zenodo.20765567)
-and place it here:
+## Data
 
-```text
-examples/experimental_cylinder_piv/data/cylinder_vel.mat
-```
+Download `cylinder_vel.mat` from
+[Zenodo, DOI 10.5281/zenodo.20765567](https://doi.org/10.5281/zenodo.20765567)
+and place it in the `data/` folder of this example. The dataset is licensed
+under CC BY 4.0. It holds the velocity components `u` and `v` on `135 x 80`
+grid points in 8000 snapshots, acquired at 20 Hz in a water channel, in the
+mid-span plane of a cylinder of finite length. Values that are exactly zero
+mark the regions that the laser does not illuminate: the cylinder and its
+shadow. This example uses the first 2000 snapshots, as Tu et al. (2014) do.
 
-## Data and analysis
+## Run
 
-The release contains `u`, `v`, `x`, and `y`; it records 8,000 snapshots at
-20 Hz (`dt = 0.05 s`). This example uses the first 2,000 consecutive snapshots
-(MATLAB indices 1--2000), matching the window explicitly analyzed by Tu et al.
-(2014, PDF p. 10). Scherl et al. (2020) separately documents the full
-8,000-frame record for its RPCA study.
-
-Each `135 x 80` field is flattened in C order (`y` varies fastest). With
-`N = 135 * 80`, each CSV row contains
-
-```text
-time, u.ravel(order="C") [N values], v.ravel(order="C") [N values]
-```
-
-so the FluidModes snapshot matrix is `[u; v]` with `2N = 21,600` DOFs.
-Zero-valued PIV mask regions remain zero throughout the analysis.
-
-POD analyzes velocity fluctuations about the temporal mean: the NumPy
-reference subtracts it explicitly, and `fluidmodes pod` uses its default. DMD
-analyzes the raw velocity snapshots at fixed rank 12. Direct NumPy SVD and
-exact-DMD calculations provide independent numerical references. Rank 12 is
-the fixed benchmark truncation used here; the 2014 paper does not prescribe a
-DMD rank. Its DMD spectrum uses a separate modal-energy scaling, so raw PyDMD
-amplitudes are not equated with the published spectrum.
-
-```text
-experimental PIV data
-        |
-     preparation
-      /       \
-     /         \
-reference      FluidModes CLI
-     \         /
-      \       /
-       comparison
-           |
-physical/literature cross-check
-```
-
-## Run it
-
-Prepare the data, run the independent references and FluidModes, then compare
-and plot the results:
+From this folder:
 
 ```bash
-python examples/experimental_cylinder_piv/prepare_data.py
-python examples/experimental_cylinder_piv/reference_pod.py
-python examples/experimental_cylinder_piv/reference_dmd.py
-python examples/experimental_cylinder_piv/run_fluidmodes.py
-python examples/experimental_cylinder_piv/compare_results.py
-python examples/experimental_cylinder_piv/make_plots.py
+python prepare_data.py
+fluidmodes pod data/piv.csv --digits 17 --output results/pod --figures results/figures
+fluidmodes dmd data/piv.csv --rank 12 --digits 17 --output results/dmd --figures results/figures
+python reference.py
+python compare.py
 ```
 
-Or run the same sequence:
+- `prepare_data.py` writes the snapshots to `data/piv.csv`, one snapshot per
+  row: the `135 x 80` values of `u`, followed by those of `v`. The time is in
+  seconds, `0.05` s apart.
+- POD analyzes the fluctuations about the temporal mean, the default of
+  `fluidmodes pod`. DMD analyzes the snapshots as they are, at rank 12, a
+  choice of this example; Tu et al. do not state a DMD rank.
+- `--digits 17` writes the CSV results with all their digits, for the
+  comparison.
+- FluidModes plots the modes of a table as images only if each row holds one
+  field, so this example shows the POD energies and the DMD eigenvalues, but
+  not the modes.
+- `reference.py` computes POD and exact DMD directly with NumPy, without
+  FluidModes, and `compare.py` prints the differences between the two.
 
-```bash
-python examples/experimental_cylinder_piv/validate.py
+## Validation
+
+`compare.py` prints:
+
+```text
+POD
+  singular values, largest difference relative to the first: 1.0e-14
+  energy fractions, largest difference: 1.1e-16
+  modes 1 to 10, largest 1 - correlation: 8.9e-16
+DMD
+  eigenvalues, largest difference: 1.8e-15
+  growth rates, largest difference: 3.6e-14
+  frequencies, largest difference: 1.3e-15
+  modes 1 to 12, largest 1 - correlation: 4.1e-15
 ```
 
-`prepare_data.py` checks the MAT format, arrays, time axis, zero-mask behavior,
-regular grid, and the full round trip through the FluidModes CSV reader.
-`reference_pod.py` is a direct NumPy SVD, `reference_dmd.py` is the textbook
-exact-DMD calculation, `run_fluidmodes.py` contains literal public CLI calls,
-`compare_results.py` writes a compact JSON result, and `make_plots.py` creates
-four retained figures. See [VALIDATION.md](VALIDATION.md) for the completed
-numerical record, paper audit, and stated limitations.
+FluidModes and the reference agree to round-off; the last digits of these
+values can change from run to run. The growth rates are in 1/s and the
+frequencies in Hz. The correlation of two modes allows for the arbitrary sign
+of a POD mode and the arbitrary complex phase of a DMD mode.
 
-## Interpretation
+## Results
 
-FluidModes and the independent calculations agree to floating-point precision.
-The experimental physics provides a separate check: the leading POD coefficient
-peaks at `0.890 Hz`, close to the published `0.889 Hz` shedding frequency. The
-corresponding DMD wake mode occurs at `0.89748 Hz`.
+![POD energy spectrum](figures/pod_energy.png)
 
-POD measures fluctuation energy, so a leading near-quadrature pair is the
-expected signature of a coherent oscillatory wake; a POD mode's sign is
-arbitrary. DMD identifies temporally coherent structures, and its conjugate
-pair near `0.889 Hz` provides the physical wake-shedding cross-check. The
-paper's `12 modes ≈ 75%` result is contextual unless the exact paper subset
-becomes known. Vorticity in the curated mode plots is derived from the two
-velocity components for visualization and is not an input to either
-decomposition.
+The spectrum shows all 2000 POD modes. Modes 1 and 2, at the far left, form a
+pair of nearly equal energy and hold 64.2 % of the fluctuation energy, as
+expected for the periodic vortex shedding.
+
+![DMD eigenvalues](figures/dmd_eigenvalues.png)
+
+The DMD eigenvalues lie on or just inside the unit circle: apart from the mean
+flow, the structures decay slowly. In `results/dmd/eigenvalues.csv`, the oscillating pair with the
+largest amplitude has the frequencies `±0.897` Hz, close to the vortex-shedding
+frequency of `0.889` Hz reported by Tu et al. (2014). The mode with the
+frequency `0` and the largest amplitude represents the mean flow, because DMD
+analyzes the snapshots without subtracting their mean.
+
+## References
+
+- Tu, Rowley, Kutz, and Shang, “Spectral analysis of fluid flows using
+  sub-Nyquist-rate PIV data,” *Experiments in Fluids* 55, 1805, 2014,
+  [DOI 10.1007/s00348-014-1805-6](https://doi.org/10.1007/s00348-014-1805-6).
+- Shang and Tu, “Particle image velocimetry (PIV) data of flow past a
+  cylinder,” Zenodo, 2026,
+  [DOI 10.5281/zenodo.20765567](https://doi.org/10.5281/zenodo.20765567).
