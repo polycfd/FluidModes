@@ -165,6 +165,8 @@ $64 \times \tfrac{1}{2} \times 0.5^2 = 8$ for the wave of amplitude 0.5. The plo
 
 ### What next?
 
+- For the ideas behind the methods (oscillations and waves, complex numbers, sampling,
+  and energy), read [Basics](basics.md).
 - To analyze your own data, read [Preparing your data](preparing-your-data.md).
 - To understand the methods and their output in depth, read [POD](pod.md) first, then
   [DMD](dmd.md) and [SPOD](spod.md).

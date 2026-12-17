@@ -19,6 +19,7 @@ NumPy files, and plots them.
 
 - [Getting started](docs/getting-started.md): installation, key terms, and a first
   example with all three methods
+- [Basics](docs/basics.md): oscillations, waves, complex numbers, sampling, and energy
 - [Preparing your data](docs/preparing-your-data.md): tables, fields on a grid, image
   sequences, and videos
 - [POD](docs/pod.md), [DMD](docs/dmd.md), and [SPOD](docs/spod.md): how each method
