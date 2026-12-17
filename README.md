@@ -19,6 +19,12 @@ time q1 q2
 0.5  2.0 20.0
 ```
 
+If each row of a table holds one field on a grid of `NY` rows of `NX` points,
+written row by row, `--grid-shape NY NX` gives FluidModes the grid, so that it
+plots the modes as images, with row 0 at the top. `NY x NX` must equal the
+number of data columns. The option affects only the plots; the results are the
+same up to round-off.
+
 ## Verification
 
 FluidModes' POD, DMD, and SPOD paths are tested against deterministic
@@ -93,7 +99,8 @@ one-based modes and coefficients (`figures/pod_mode_N.png`,
 
 `modes.npy` has shape `(n_dof, r)`, where `r` is the retained rank. Each column
 is one spatial POD mode, and rows follow the input DOF/state-column order. For
-image data, `spatial_shape` defines how each mode is reshaped. When present,
+PNG frames of `NY x NX` pixels and for tables read with `--grid-shape NY NX`,
+`modes[:, k - 1].reshape(NY, NX)` is mode `k` on the grid. When present,
 `mean.npy` contains one value per DOF.
 
 The deterministic manufactured POD case has three orthonormal spatial modes

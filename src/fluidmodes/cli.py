@@ -317,7 +317,12 @@ def _create_output_directories(args: argparse.Namespace, parser: argparse.Argume
     except FileExistsError:
         # Created by another program while the analysis was running.
         parser.error(f"output directory already exists: {args.output}")
-    args.figures.mkdir(parents=True, exist_ok=True)
+    try:
+        args.figures.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        # Nothing is written yet: removing the empty output directory lets the run be repeated.
+        args.output.rmdir()
+        parser.error(f"cannot create figures directory {args.figures}: {error.strerror}")
 
 
 def _read_input(args: argparse.Namespace, parser: argparse.ArgumentParser, analysis_name: str):

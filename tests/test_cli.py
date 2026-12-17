@@ -235,6 +235,25 @@ def test_a_figures_path_that_is_a_file_is_refused_before_the_input_is_read(
     assert f"figures path exists and is not a directory: {figures_path}" in capsys.readouterr().err
 
 
+def test_a_figures_directory_that_cannot_be_created_leaves_no_output_directory(
+    tmp_path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    input_path = tmp_path / "snapshots.csv"
+    output_path = tmp_path / "output"
+    write_csv(make_dmd_case().data, input_path)
+    # A directory cannot be created inside a file.
+    (tmp_path / "file").write_text("")
+    figures_path = tmp_path / "file" / "figures"
+
+    with pytest.raises(SystemExit) as error:
+        main(["pod", str(input_path), "--output", str(output_path), "--figures", str(figures_path)])
+
+    assert error.value.code == 2
+    assert f"cannot create figures directory {figures_path}" in capsys.readouterr().err
+    # The run can be repeated with the same output directory.
+    assert not output_path.exists()
+
+
 def test_pod_rejects_constant_data(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:
     input_path = tmp_path / "constant.csv"
     output_path = tmp_path / "pod_output"
@@ -715,9 +734,14 @@ def test_grid_shape_leaves_spod_results_unchanged(tmp_path) -> None:
     for name, extra in (("flat", []), ("grid", ["--grid-shape", "4", "6"])):
         assert main(["spod", str(input_path), "--block-size", "20", "--modes", "2", *extra, "--output", str(tmp_path / name)]) == 0
 
-    for name in ("eigenvalues.npy", "modes.npy"):
-        flat, grid = np.load(tmp_path / "flat" / name), np.load(tmp_path / "grid" / name)
-        assert np.allclose(grid, flat, rtol=1e-12, atol=1e-14 * np.max(np.abs(flat)))
+    flat, grid = (np.load(tmp_path / name / "eigenvalues.npy") for name in ("flat", "grid"))
+    assert np.allclose(grid, flat, rtol=1e-12, atol=1e-14 * np.max(flat))
+    # The complex phase of each mode is arbitrary, so the modes are compared up to a phase factor.
+    flat, grid = (np.load(tmp_path / name / "modes.npy") for name in ("flat", "grid"))
+    correlation = np.abs(np.sum(flat.conj() * grid, axis=1)) / (
+        np.linalg.norm(flat, axis=1) * np.linalg.norm(grid, axis=1)
+    )
+    assert np.allclose(correlation, 1.0, rtol=0.0, atol=1e-10)
 
 
 def test_grid_shape_must_match_the_number_of_table_columns(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:
