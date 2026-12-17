@@ -1,105 +1,78 @@
-# Mach 0.9 turbulent-jet SPOD validation
+# Turbulent jet: SPOD
 
-This example analyzes the symmetric azimuthal (`m = 0`) pressure component of
-the canonical Mach 0.9 turbulent round-jet LES distributed with the original
-[MATLAB SPOD implementation](https://github.com/SpectralPOD/spod_matlab).
-FluidModes processes 5,000 pressure snapshots with serial batch SPOD and is
-compared with an independent Python method-of-snapshots implementation of the
-standard unweighted calculation used by `example_2.m`.
+This example applies SPOD to the pressure of a Mach 0.9 turbulent jet, the
+large-eddy simulation distributed with the original
+[MATLAB SPOD code](https://github.com/SpectralPOD/spod_matlab). The results of
+FluidModes are checked against an independent calculation with NumPy.
 
-The SPOD calculation uses 256-snapshot blocks (PySPOD's `n_dft`), a Hamming
-window, 128-snapshot (50%) overlap, temporal-mean subtraction, uniform
-spatial weights, and a real one-sided spectrum. These settings match the
-unweighted `example_2.m` reference calculation.
+## Data
 
-## Obtain the data
+Download `jet_data/jetLES.mat` from the
+[MATLAB SPOD repository](https://github.com/SpectralPOD/spod_matlab) and place
+it in the `data/` folder of this example. Its license permits academic and
+other non-commercial use, subject to its conditions. The file holds 5000
+snapshots of the axisymmetric component (azimuthal wavenumber `m = 0`) of the
+pressure on `39 x 175` grid points (radial by axial), `0.2` apart in time.
 
-Clone or download the official repository, then place `jet_data/jetLES.mat`
-at:
+## Run
+
+From this folder:
+
+```bash
+python prepare_data.py
+fluidmodes spod data/jet.csv --block-size 256 --modes 2 --grid-shape 39 175 --plot-frequency 0.17578125 --plot-frequency 0.2734375 --plot-frequency 0.37109375 --output results/spod --figures results/figures
+python reference.py
+python compare.py
+```
+
+- `prepare_data.py` writes the snapshots to `data/jet.csv`, one snapshot per
+  row and each field row by row, with the jet axis as the bottom row, as
+  `--grid-shape 39 175` expects.
+- SPOD subtracts the temporal mean and splits the snapshots into 38 blocks of
+  256 snapshots, which overlap by half (the default), each tapered with a
+  Hamming window. `--modes 2` saves the two leading modes at each frequency.
+- The three plotted frequencies, `k / (256 x 0.2)` for `k = 9, 14, 19`, and the
+  settings follow `example_2.m` of the MATLAB code.
+- `reference.py` computes SPOD directly with NumPy, without FluidModes, and
+  `compare.py` prints the differences between the two. The reference
+  normalizes the Fourier transform of each block as PySPOD does, which
+  FluidModes uses. The MATLAB code normalizes it differently, which scales all
+  eigenvalues by one constant factor.
+
+## Validation
+
+`compare.py` prints:
 
 ```text
-examples/turbulent_jet_spod/data/jetLES.mat
+SPOD
+  frequencies, largest difference: 0.0e+00
+  eigenvalues, largest difference relative to the leading eigenvalue at the same frequency: 7.2e-15
+  modes 1 and 2 at all 129 frequencies, largest 1 - correlation: 5.6e-15
 ```
 
-The preparation, reference, plotting, and wrapper stages also accept the file
-path as an optional positional argument. The official file is MATLAB v7.3/HDF5.
+FluidModes and the reference agree to round-off; the last digits of these
+values can change from run to run. The correlation of two modes allows for the
+arbitrary complex phase of an SPOD mode.
 
-## Reproduce
+## Results
 
-Prepare the data, run the independent reference and FluidModes, then compare
-and plot the results:
+![SPOD spectrum](figures/spod_spectrum.png)
 
-```bash
-python examples/turbulent_jet_spod/prepare_data.py
-python examples/turbulent_jet_spod/reference_spod.py
-python examples/turbulent_jet_spod/run_fluidmodes.py
-python examples/turbulent_jet_spod/compare_results.py
-python examples/turbulent_jet_spod/make_plots.py
-```
+At each frequency, SPOD ranks the coherent structures by their energy. The
+spectrum shows the leading eigenvalue, the energy of the most energetic
+structure, at each of the 129 frequencies, which are `1 / (256 x 0.2) = 0.0195`
+apart. The eigenvalues are energies at one frequency, not fractions of the
+total energy as in POD.
 
-For a clone kept outside `data/`, pass its exact path to the relevant commands:
+![SPOD mode 1 at f = 0.176](figures/spod_mode_1_frequency_1.png)
+![SPOD mode 1 at f = 0.273](figures/spod_mode_1_frequency_2.png)
+![SPOD mode 1 at f = 0.371](figures/spod_mode_1_frequency_3.png)
 
-```bash
-python examples/turbulent_jet_spod/prepare_data.py /path/to/spod_matlab/jet_data/jetLES.mat
-python examples/turbulent_jet_spod/reference_spod.py /path/to/spod_matlab/jet_data/jetLES.mat
-python examples/turbulent_jet_spod/make_plots.py /path/to/spod_matlab/jet_data/jetLES.mat
-python examples/turbulent_jet_spod/validate.py /path/to/spod_matlab/jet_data/jetLES.mat
-```
-
-Preparation writes ignored `data/jet_spod.csv` with one time snapshot per row:
-`time, q1, ..., q6825`. Each MATLAB `p[k, :, :]` field is flattened in C
-order, so `r` varies fastest; validation restores a mode with
-`reshape((39, 175), order="C")` and uses the original `x` and `r` arrays for
-plots. The script checks the prepared CSV through the released FluidModes
-tabular reader before running SPOD.
-
-`validate.py` computes the independent Python method-of-snapshots reference
-following the mathematics and conventions of the original `spod.m`, then runs:
-
-```bash
-fluidmodes spod examples/turbulent_jet_spod/data/jet_spod.csv \
-    --block-size 256 --overlap 0.5 --modes 2 --digits 17 \
-    --output examples/turbulent_jet_spod/results/spod
-```
-
-It then compares frequency bins, eigenvalue branches, and phase-invariant
-spatial modes. The independent reference is implemented in Python; see
-[VALIDATION.md](VALIDATION.md) for the recorded result and references below.
-
-The convenience command runs the same visible stages in order:
-
-```bash
-python examples/turbulent_jet_spod/validate.py
-```
-
-## What is compared?
-
-```text
-pressure snapshots p[time, x, r]
-├── reference_spod.py: independent method-of-snapshots SPOD
-└── run_fluidmodes.py: fluidmodes spod --block-size 256 --overlap 0.5 --modes 2 --digits 17
-         ↓
-compare_results.py: frequency bins, normalized eigenvalue branches, and complex modes
-```
-
-## Interpreting the results
-
-At each resolved frequency, SPOD ranks coherent structures by spectral energy.
-The first eigenvalue branch is the most energetic coherent structure at that
-frequency and the second branch is the next most energetic; these values are
-not global POD energy fractions. With a block size of 256 and the dataset time
-step `dt`, the frequency resolution is `Δf = 1 / (256 dt)`.
-
-Each SPOD mode is a complex coherent spatial structure associated with one
-discrete frequency bin. The curated mode figure displays its real part; the
-unshown imaginary part is the phase-shifted quadrature component of the same
-mode, not a second physical field. The plots show the expected jet wavepacket
-behaviour, with streamwise wavelength changing with frequency.
-
-The independent reference uses a different Hamming-window normalization.
-The comparison applies the analytic conversion between the two conventions.
-Eigenvalue agreement at about `1e-14` and correlations of `1.0` show agreement
-up to the arbitrary global complex phase of each SPOD mode.
+Each SPOD mode is a complex structure at one frequency. Its real and imaginary
+parts show the structure a quarter period apart. The leading modes are
+wavepackets along the jet, whose wavelength becomes shorter as the frequency
+increases. The images show the grid points, not the physical coordinates: the
+grid is stretched in both directions.
 
 ## References
 

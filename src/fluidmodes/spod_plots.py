@@ -7,7 +7,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from fluidmodes.field_plots import draw_mode_image
+from fluidmodes.field_plots import complex_mode_figure, draw_mode_image
 from fluidmodes.spod import SPODResult, nearest_frequency_index
 
 
@@ -42,7 +42,7 @@ def plot_spatial_mode(
     selected_frequency = float(result.frequencies[frequency_index])
     mode = result.modes[frequency_index, :, mode_number - 1]
 
-    figure, axes = plt.subplots(1, 2, figsize=(8, 3.5))
+    figure, axes = complex_mode_figure(result.spatial_shape)
     for axis, values, part in zip(axes, (mode.real, mode.imag), ("real", "imaginary"), strict=True):
         if result.spatial_shape is not None and len(result.spatial_shape) == 2:
             draw_mode_image(figure, axis, values, result.spatial_shape)
@@ -51,7 +51,6 @@ def plot_spatial_mode(
             axis.set_xlabel("Degree-of-freedom index")
             axis.set_ylabel("Mode amplitude")
         axis.set_title(f"SPOD mode {mode_number}, {part} part\nf = {selected_frequency:.6g}")
-    figure.tight_layout()
-    figure.savefig(path, dpi=150)
+    figure.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(figure)
     return selected_frequency

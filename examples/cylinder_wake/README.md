@@ -1,123 +1,93 @@
-# Cylinder-wake POD and DMD validation
+# Cylinder wake: POD and DMD
 
-This example analyzes POD and DMD of the canonical two-dimensional vorticity
-field behind a circular cylinder at `Re = 100`. The dataset accompanies J. N.
-Kutz, S. L. Brunton, B. W. Brunton, and J. L. Proctor, *Dynamic Mode
-Decomposition: Data-Driven Modeling of Complex Systems*, SIAM, 2016. FluidModes
-results are compared with independent NumPy POD and exact-DMD calculations.
+This example applies POD and DMD to the vorticity of the two-dimensional flow
+past a circular cylinder at `Re = 100`, the dataset of J. N. Kutz, S. L.
+Brunton, B. W. Brunton, and J. L. Proctor, *Dynamic Mode Decomposition:
+Data-Driven Modeling of Complex Systems*, SIAM, 2016. The results of
+FluidModes are checked against an independent calculation with NumPy.
 
-Download `CYLINDER_ALL.mat` from http://dmdbook.com/DATA.zip, specifically
-`DATA/FLUIDS/CYLINDER_ALL.mat`, and place it at:
+## Data
+
+Download http://dmdbook.com/DATA.zip and place `DATA/FLUIDS/CYLINDER_ALL.mat`
+in the `data/` folder of this example. Its `VORTALL` array holds 151 vorticity
+snapshots of `199 x 449` grid points (cross-stream by streamwise). The flow was
+simulated with a time step of `0.02`, and every 10th step was saved, so the
+snapshots are `0.2` apart.
+
+## Run
+
+From this folder:
+
+```bash
+python prepare_data.py
+fluidmodes pod data/cylinder.csv --digits 17 --grid-shape 199 449 --plot-modes 1 2 --output results/pod --figures results/figures
+fluidmodes dmd data/cylinder.csv --rank 21 --digits 17 --grid-shape 199 449 --plot-modes 10 --output results/dmd --figures results/figures
+python reference.py
+python compare.py
+```
+
+- `prepare_data.py` writes the snapshots to `data/cylinder.csv`, one snapshot
+  per row and each field row by row, as `--grid-shape 199 449` expects.
+- POD analyzes the fluctuations about the temporal mean, the default of
+  `fluidmodes pod`. DMD analyzes the snapshots as they are, at rank 21.
+- `--digits 17` writes the CSV results with all their digits, for the
+  comparison.
+- DMD mode 10 is the vortex-shedding mode, the mode with the frequency
+  `0.165396` in `results/dmd/eigenvalues.csv`. FluidModes numbers the DMD
+  modes in the order in which the eigenvalue solver returns them, so on another
+  system this mode may have another number.
+- `reference.py` computes POD and exact DMD directly with NumPy, without
+  FluidModes, and `compare.py` prints the differences between the two.
+
+## Validation
+
+`compare.py` prints:
 
 ```text
-examples/cylinder_wake/data/CYLINDER_ALL.mat
+POD
+  singular values, largest difference relative to the first: 7.0e-16
+  energy fractions, largest difference: 2.8e-16
+  modes 1 to 10, largest 1 - correlation: 3.3e-16
+DMD
+  eigenvalues, largest difference: 1.5e-15
+  growth rates, largest difference: 7.0e-15
+  frequencies, largest difference: 4.4e-16
+  modes 1 to 21, largest 1 - correlation: 2.6e-15
 ```
 
-Create the destination directory if needed:
+FluidModes and the reference agree to round-off; the last digits of these
+values can change from run to run. The correlation of two modes allows for the
+arbitrary sign of a POD mode and the arbitrary complex phase of a DMD mode.
 
-```bash
-mkdir -p examples/cylinder_wake/data
-```
+## Results
 
-The repository keeps this third-party MATLAB file outside the tracked example
-files. The archive's `DATA/FLUIDS/README.txt` identifies it as a 151-snapshot
-`Re = 100` cylinder-wake dataset generated with the Immersed Boundary
-Projection Method (IBPM). It records the two-dimensional vorticity field as
-the wake develops its familiar periodic vortex-shedding motion.
+![POD energy spectrum](figures/pod_energy.png)
 
-The supplied MATLAB file contains `VORTALL` with shape `(89351, 151)`,
-`m = nx = 199`, and `n = ny = 449`, so each snapshot has
-`199 * 449 = 89351` degrees of freedom. It contains no coordinate arrays. The data were simulated with a
-time step of `0.02` and saved every 10 simulation steps, so the snapshot
-spacing here is `0.2`.
+The POD energy fractions come in pairs of nearly equal energy. The vortex
+street is a travelling pattern, and two modes, shifted by about a quarter
+wavelength, are needed to represent it. Modes 1 and 2 hold 81.5 % of the fluctuation energy.
 
-## Analysis
+![POD mode 1](figures/pod_mode_1.png)
+![POD mode 2](figures/pod_mode_2.png)
 
-POD analyzes a symmetry-augmented ensemble. Each vorticity snapshot is
-reshaped as `(199, 449)` with `order="F"`, reflected across the cross-stream
-direction (`axis=0`), sign-reversed, and flattened with `order="F"`. The
-prepared ensemble is `[X, X_mirror]`; its reflected snapshots use a synthetic
-strictly increasing time index with the same `0.2` spacing. FluidModes then
-applies its standard temporal-mean subtraction once.
+The sign of a POD mode is arbitrary: a mode multiplied by `-1` describes the
+same flow.
 
-DMD analyzes raw `VORTALL` at rank 21. It approximates the evolution of the
-supplied field, so the calculation uses no temporal-mean subtraction. The
-dominant DMD pair has `f = 0.165396`, close to the expected fundamental
-vortex-shedding frequency of `St ≈ 0.16`.
+![DMD eigenvalues](figures/dmd_eigenvalues.png)
 
-## What is compared?
+The DMD eigenvalues lie on the unit circle: the wake oscillates periodically,
+without growing or decaying. Their frequencies are multiples of the shedding
+frequency `f = 0.165396`, close to the expected Strouhal number `St ≈ 0.16`.
 
-```text
-POD: symmetry-augmented wake snapshots
-├── reference_pod.py: independent NumPy SVD
-└── run_fluidmodes.py: fluidmodes pod --digits 17
-         ↓
-compare_results.py: singular values, energy fractions, modes, and paired subspaces
+![DMD mode 10, the shedding mode](figures/dmd_mode_10.png)
 
-DMD: raw VORTALL snapshots
-├── reference_dmd.py: independent rank-21 exact DMD
-└── run_fluidmodes.py: fluidmodes dmd --rank 21 --digits 17
-         ↓
-compare_results.py: eigenvalues, frequencies, growth rates, and complex modes
-```
+The real and imaginary parts of the shedding mode show the vortex street a
+quarter period apart.
 
-## Interpreting the results
+## References
 
-The curated figures in [`plots/`](plots/) show the structures checked by the
-quantitative validation.
-
-The POD spectrum shows how fluctuation energy is distributed among spatial
-POD modes. Near-equal energetic pairs are expected for a periodic travelling
-or oscillatory wake: two spatial patterns are needed to represent the two
-quadrature phases of the motion. The positive and negative regions in a POD
-mode are opposite-signed vorticity structures. A POD mode may be multiplied
-by `-1` without changing the decomposition, so its sign is not physical.
-
-The DMD eigenvalue plot shows discrete eigenvalues in the complex plane.
-Points near the unit circle describe weakly growing or decaying oscillatory
-structures; conjugate pairs describe real-valued oscillation, and their angle
-sets the frequency. The real and imaginary panels of the shedding mode are
-quadrature components of one complex mode.
-
-## Public contents
-
-- `prepare_data.py`: creates and verifies the DMD/POD CSV inputs.
-- `reference_pod.py` and `reference_dmd.py`: independent NumPy references.
-- `run_fluidmodes.py`: invokes only the public FluidModes CLI.
-- `compare_results.py`: reads reference and CLI outputs and reports metrics.
-- `make_plots.py`: creates the curated figures after comparison.
-- `validate.py`: runs those stages in order as a convenience wrapper.
-- `VALIDATION.md`: quantitative record of the completed validation.
-- `plots/`: curated POD and DMD figures from that validation.
-- `.gitignore`: example-local rules for regenerated large artifacts.
-
-Generated CSVs, independent reference arrays, full FluidModes result
-directories, and non-curated plots are ignored by Git because they are large
-and reproducible.
-
-SciPy loads the MATLAB file and matches DMD eigenvalues in this example.
-
-## Reproduce the validation
-
-Prepare the data, run the independent references and FluidModes, then compare
-and plot the results from the repository root:
-
-```bash
-python examples/cylinder_wake/prepare_data.py
-python examples/cylinder_wake/reference_pod.py
-python examples/cylinder_wake/reference_dmd.py
-python examples/cylinder_wake/run_fluidmodes.py
-python examples/cylinder_wake/compare_results.py
-python examples/cylinder_wake/make_plots.py
-```
-
-Or run the same sequence with the convenience wrapper:
-
-```bash
-python examples/cylinder_wake/validate.py
-```
-
-The independent references are written to `reference/`, FluidModes outputs are
-written to `results/`, and `compare_results.py` records a machine-readable
-summary in `reference/comparison.json`. See `VALIDATION.md` for the recorded
-quantitative result.
+- J. N. Kutz, S. L. Brunton, B. W. Brunton, and J. L. Proctor, *Dynamic Mode
+  Decomposition: Data-Driven Modeling of Complex Systems*, SIAM, 2016.
+- J. H. Tu, C. W. Rowley, D. M. Luchtenburg, S. L. Brunton, and J. N. Kutz,
+  “On dynamic mode decomposition: Theory and applications,” *Journal of
+  Computational Dynamics* 1(2), 391–421, 2014.

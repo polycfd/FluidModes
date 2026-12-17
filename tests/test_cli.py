@@ -67,8 +67,9 @@ def test_pod_csv_writes_results_with_mean_subtraction_by_default(tmp_path, capsy
         "coefficients.csv",
         "modes.npy",
         "mean.npy",
-        "energy.png",
+        "figures",
     }
+    assert {path.name for path in (output_path / "figures").iterdir()} == {"pod_energy.png"}
     assert np.load(output_path / "modes.npy").shape == (2, 1)
     assert np.allclose(np.load(output_path / "mean.npy"), [2.0, 6.0])
 
@@ -127,8 +128,8 @@ def test_pod_png_requires_dt_and_writes_requested_plots(tmp_path) -> None:
             str(output_path),
         ]
     ) == 0
-    assert (output_path / "mode_1.png").is_file()
-    assert (output_path / "coefficient_1.png").is_file()
+    assert (output_path / "figures" / "pod_mode_1.png").is_file()
+    assert (output_path / "figures" / "pod_coefficient_1.png").is_file()
 
 
 @pytest.mark.parametrize("command", [["pod"], ["dmd"], ["spod", "--block-size", "4"]])
@@ -164,6 +165,93 @@ def test_output_directory_created_during_the_analysis_is_refused(
 
     assert error.value.code == 2
     assert "output directory already exists" in capsys.readouterr().err
+
+
+def test_runs_can_share_a_figures_directory(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:
+    input_path = tmp_path / "snapshots.csv"
+    figures_path = tmp_path / "results" / "figures"
+    write_csv(make_dmd_case().data, input_path)
+
+    for command in ("pod", "dmd"):
+        output_path = tmp_path / "results" / command
+        settings = ["--plot-modes", "1", "--output", str(output_path), "--figures", str(figures_path)]
+        assert main([command, str(input_path), *settings]) == 0
+        assert not (output_path / "figures").exists()
+        assert f"Figures directory: {figures_path}\n" in capsys.readouterr().out
+
+    assert {path.name for path in figures_path.iterdir()} == {
+        "pod_energy.png",
+        "pod_mode_1.png",
+        "dmd_eigenvalues.png",
+        "dmd_mode_1.png",
+    }
+
+
+@pytest.mark.parametrize(
+    ("command", "plot"),
+    [
+        (["pod"], "pod_energy.png"),
+        (["pod", "--plot-coefficients", "2"], "pod_coefficient_2.png"),
+        (["dmd"], "dmd_eigenvalues.png"),
+        (["dmd", "--plot-modes", "2"], "dmd_mode_2.png"),
+        (["spod", "--block-size", "4"], "spod_spectrum.png"),
+        (
+            ["spod", "--block-size", "4", "--plot-frequency", "1", "--plot-frequency", "2", "--plot-modes", "2"],
+            "spod_mode_2_frequency_2.png",
+        ),
+    ],
+)
+def test_a_plot_that_would_be_overwritten_is_refused_before_the_input_is_read(
+    tmp_path, capsys: pytest.CaptureFixture[str], command: list[str], plot: str
+) -> None:
+    figures_path = tmp_path / "figures"
+    figures_path.mkdir()
+    (figures_path / plot).write_text("earlier plot")
+    output_path = tmp_path / "output"
+    # The input does not exist, so only a check made before reading it can report the plot.
+    missing_input = tmp_path / "missing.csv"
+    settings = ["--output", str(output_path), "--figures", str(figures_path)]
+
+    with pytest.raises(SystemExit) as error:
+        main([command[0], str(missing_input), *command[1:], *settings])
+
+    assert error.value.code == 2
+    assert f"plot already exists: {figures_path / plot}" in capsys.readouterr().err
+    assert not output_path.exists()
+    assert (figures_path / plot).read_text() == "earlier plot"
+
+
+def test_a_figures_path_that_is_a_file_is_refused_before_the_input_is_read(
+    tmp_path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    figures_path = tmp_path / "figures"
+    figures_path.write_text("")
+    settings = ["--output", str(tmp_path / "output"), "--figures", str(figures_path)]
+
+    with pytest.raises(SystemExit) as error:
+        main(["pod", str(tmp_path / "missing.csv"), *settings])
+
+    assert error.value.code == 2
+    assert f"figures path exists and is not a directory: {figures_path}" in capsys.readouterr().err
+
+
+def test_a_figures_directory_that_cannot_be_created_leaves_no_output_directory(
+    tmp_path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    input_path = tmp_path / "snapshots.csv"
+    output_path = tmp_path / "output"
+    write_csv(make_dmd_case().data, input_path)
+    # A directory cannot be created inside a file.
+    (tmp_path / "file").write_text("")
+    figures_path = tmp_path / "file" / "figures"
+
+    with pytest.raises(SystemExit) as error:
+        main(["pod", str(input_path), "--output", str(output_path), "--figures", str(figures_path)])
+
+    assert error.value.code == 2
+    assert f"cannot create figures directory {figures_path}" in capsys.readouterr().err
+    # The run can be repeated with the same output directory.
+    assert not output_path.exists()
 
 
 def test_pod_rejects_constant_data(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -206,8 +294,9 @@ def test_dmd_csv_writes_results_and_reports_raw_data_by_default(tmp_path, capsys
         "amplitudes.npy",
         "dynamics.npy",
         "reconstruction.npy",
-        "eigenvalues.png",
+        "figures",
     }
+    assert {path.name for path in (output_path / "figures").iterdir()} == {"dmd_eigenvalues.png"}
     assert (output_path / "eigenvalues.csv").read_text().splitlines()[0] == (
         "mode,eigenvalue_real,eigenvalue_imag,growth_rate_per_input_time,"
         "frequency_cycles_per_input_time,amplitude_magnitude,amplitude_real,amplitude_imag"
@@ -282,7 +371,7 @@ def test_dmd_png_requires_dt_and_writes_requested_plot(tmp_path) -> None:
             str(output_path),
         ]
     ) == 0
-    assert (output_path / "mode_1.png").is_file()
+    assert (output_path / "figures" / "dmd_mode_1.png").is_file()
 
 
 def test_dmd_rejects_nonuniform_time_and_existing_output_directory(tmp_path) -> None:
@@ -359,8 +448,11 @@ def test_spod_csv_and_txt_write_expected_results(tmp_path, capsys: pytest.Captur
         "eigenvalues.npy",
         "modes.npy",
         "mean.npy",
-        "spectrum.png",
-        "mode_1_frequency_1.png",
+        "figures",
+    }
+    assert {path.name for path in (csv_output / "figures").iterdir()} == {
+        "spod_spectrum.png",
+        "spod_mode_1_frequency_1.png",
     }
     eigenvalue_table = np.loadtxt(csv_output / "eigenvalues.csv", delimiter=",", skiprows=1)
     assert np.allclose(eigenvalue_table[:, 0], np.arange(51, dtype=float))
@@ -401,7 +493,7 @@ def test_spod_png_requires_dt_and_runs_on_manufactured_frames(tmp_path) -> None:
         ]
     ) == 0
     assert np.load(output_path / "modes.npy").shape == (51, 16, 1)
-    assert (output_path / "mode_1_frequency_1.png").is_file()
+    assert (output_path / "figures" / "spod_mode_1_frequency_1.png").is_file()
 
 
 def test_spod_reports_zero_energy_modes_and_refuses_to_plot_them(
@@ -435,7 +527,7 @@ def test_spod_reports_zero_energy_modes_and_refuses_to_plot_them(
     output = capsys.readouterr().out
     assert "Zero-energy mode 3 (saved as NaN): 2 of 3 frequencies" in output
     assert "Requested plot frequency 1; selected nearest bin 1.04167." in output
-    assert (tmp_path / "spod_output" / "mode_3_frequency_1.png").is_file()
+    assert (tmp_path / "spod_output" / "figures" / "spod_mode_3_frequency_1.png").is_file()
 
     with pytest.raises(SystemExit) as error:
         run_spod("refused_output", "--plot-frequency", "2.1", "--plot-modes", "3")
@@ -584,3 +676,109 @@ def test_spod_prints_its_summary_numbers_with_six_significant_digits(
     output = capsys.readouterr().out
     assert "Frequency resolution: 1.04167\n" in output
     assert "Requested plot frequency 5.1; selected nearest bin 5.20833." in output
+
+
+def write_grid_table(path, *, n_time: int, noise: float) -> None:
+    """Write a table of 4 x 6 fields, row by row, with a wave travelling along row 0 only.
+
+    The wave has a frequency of 0.5 at a time step of 0.1; ``noise`` adds a fixed-seed random
+    field everywhere, so that the snapshot matrix has full rank.
+    """
+    t = np.arange(n_time) * 0.1
+    fields = noise * np.random.default_rng(0).standard_normal((n_time, 4, 6))
+    fields[:, 0, :] += np.sin(2.0 * np.pi * (np.arange(6) / 6.0 - 0.5 * t[:, None]))
+    write_csv(SnapshotData(X=fields.reshape(n_time, -1).T, t=t), path)
+
+
+def drawn_images(figures) -> list:
+    return [image for figure in figures for axis in figure.axes for image in axis.get_images()]
+
+
+def test_grid_shape_plots_pod_modes_of_a_table_as_upright_images(tmp_path, figures) -> None:
+    input_path = tmp_path / "grid.csv"
+    output_path = tmp_path / "pod_output"
+    write_grid_table(input_path, n_time=40, noise=0.0)
+    settings = ["--grid-shape", "4", "6", "--rank", "2", "--plot-modes", "1"]
+
+    assert main(["pod", str(input_path), *settings, "--output", str(output_path)]) == 0
+
+    (image,) = drawn_images(figures)
+    mode = np.load(output_path / "modes.npy")[:, 0]
+    assert image.origin == "upper"
+    assert np.array_equal(image.get_array(), mode.reshape(4, 6))
+    # Only row 0 of the fields varies, so the mode is drawn in the top row of the image.
+    drawn = np.abs(image.get_array())
+    assert drawn[0].max() > 0.1
+    assert drawn[1:].max() <= 1e-12 * drawn[0].max()
+
+
+@pytest.mark.parametrize(
+    "command",
+    [["dmd", "--rank", "2", "--plot-modes", "1"], ["spod", "--block-size", "20", "--plot-frequency", "0.5"]],
+)
+def test_grid_shape_plots_dmd_and_spod_modes_of_a_table_as_images(tmp_path, figures, command: list[str]) -> None:
+    input_path = tmp_path / "grid.csv"
+    write_grid_table(input_path, n_time=80, noise=0.01)
+
+    assert main([command[0], str(input_path), *command[1:], "--grid-shape", "4", "6", "--output", str(tmp_path / "out")]) == 0
+
+    images = drawn_images(figures)
+    assert len(images) == 2  # real and imaginary part
+    assert all(image.origin == "upper" and image.get_array().shape == (4, 6) for image in images)
+
+
+def test_grid_shape_leaves_spod_results_unchanged(tmp_path) -> None:
+    # SPOD is the only analysis that passes the grid to its backend.
+    input_path = tmp_path / "grid.csv"
+    write_grid_table(input_path, n_time=80, noise=0.01)
+    for name, extra in (("flat", []), ("grid", ["--grid-shape", "4", "6"])):
+        assert main(["spod", str(input_path), "--block-size", "20", "--modes", "2", *extra, "--output", str(tmp_path / name)]) == 0
+
+    flat, grid = (np.load(tmp_path / name / "eigenvalues.npy") for name in ("flat", "grid"))
+    assert np.allclose(grid, flat, rtol=1e-12, atol=1e-14 * np.max(flat))
+    # The complex phase of each mode is arbitrary, so the modes are compared up to a phase factor.
+    flat, grid = (np.load(tmp_path / name / "modes.npy") for name in ("flat", "grid"))
+    correlation = np.abs(np.sum(flat.conj() * grid, axis=1)) / (
+        np.linalg.norm(flat, axis=1) * np.linalg.norm(grid, axis=1)
+    )
+    assert np.allclose(correlation, 1.0, rtol=0.0, atol=1e-10)
+
+
+def test_grid_shape_must_match_the_number_of_table_columns(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:
+    input_path = tmp_path / "grid.csv"
+    output_path = tmp_path / "pod_output"
+    write_grid_table(input_path, n_time=40, noise=0.0)
+
+    with pytest.raises(SystemExit) as error:
+        main(["pod", str(input_path), "--grid-shape", "4", "5", "--output", str(output_path)])
+
+    assert error.value.code == 2
+    assert "--grid-shape 4 5 gives 20 grid points, but the table has 24 data columns." in capsys.readouterr().err
+    assert not output_path.exists()
+
+
+@pytest.mark.parametrize("grid_shape", [["0", "24"], ["-4", "-6"]])
+def test_grid_shape_needs_positive_integers_before_the_input_is_read(
+    tmp_path, capsys: pytest.CaptureFixture[str], grid_shape: list[str]
+) -> None:
+    # The input does not exist, so only a check made before reading it can report the setting.
+    with pytest.raises(SystemExit) as error:
+        main(["pod", str(tmp_path / "missing.csv"), "--grid-shape", *grid_shape, "--output", str(tmp_path / "out")])
+
+    assert error.value.code == 2
+    expected = f"--grid-shape needs two positive integers, but {grid_shape[0]} {grid_shape[1]} was given."
+    assert expected in capsys.readouterr().err
+
+
+def test_grid_shape_is_rejected_for_png_input(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:
+    paths = []
+    for index in range(3):
+        path = tmp_path / f"frame_{index}.png"
+        Image.fromarray(np.full((2, 3), 10 * index, dtype=np.uint8), mode="L").save(path)
+        paths.append(str(path))
+
+    with pytest.raises(SystemExit) as error:
+        main(["pod", *paths, "--dt", "0.1", "--grid-shape", "2", "3", "--output", str(tmp_path / "out")])
+
+    assert error.value.code == 2
+    assert "--grid-shape is only valid for CSV/TXT input; PNG frames carry their own size." in capsys.readouterr().err

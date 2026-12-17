@@ -19,6 +19,12 @@ time q1 q2
 0.5  2.0 20.0
 ```
 
+If each row of a table holds one field on a grid of `NY` rows of `NX` points,
+written row by row, `--grid-shape NY NX` gives FluidModes the grid, so that it
+plots the modes as images, with row 0 at the top. `NY x NX` must equal the
+number of data columns. The option affects only the plots; the results are the
+same up to round-off.
+
 ## Verification
 
 FluidModes' POD, DMD, and SPOD paths are tested against deterministic
@@ -29,19 +35,18 @@ recovers prescribed spectral peaks and coherent spatial modes.
 ## Validation examples
 
 The [cylinder-wake example](examples/cylinder_wake/) analyzes POD and DMD of
-a canonical `Re = 100` numerical cylinder wake. It compares FluidModes with
-independent reference calculations and the expected vortex-shedding dynamics.
+a canonical `Re = 100` numerical cylinder wake. It compares FluidModes with an
+independent calculation with NumPy.
 
 The [turbulent-jet SPOD example](examples/turbulent_jet_spod/) analyzes the
 Mach 0.9 turbulent-jet LES dataset with SPOD and compares FluidModes with an
 independent method-of-snapshots SPOD implementation.
 
 The [experimental cylinder-PIV example](examples/experimental_cylinder_piv/)
-analyzes POD and DMD of 2,000 time-resolved `Re = 413` PIV snapshots. It uses
-two-component `[u; v]` velocity states and independent NumPy POD/exact-DMD
-references. The leading POD coefficient peaks at `0.890 Hz`, close to the
-published `0.889 Hz` vortex-shedding frequency, and the fixed rank-12 DMD
-result contains the coherent wake mode at `0.89748 Hz`.
+analyzes POD and DMD of 2,000 time-resolved `Re = 413` PIV snapshots of the
+two velocity components. It compares FluidModes with an independent
+calculation with NumPy. The rank-12 DMD contains an oscillating pair at
+`0.897 Hz`, close to the published vortex-shedding frequency of `0.889 Hz`.
 
 ## PNG sequences and preprocessing
 
@@ -87,13 +92,15 @@ fluidmodes pod frames/*.png --dt 0.001 --rank 5 --plot-modes 1 2
 A POD run writes retained singular values and energy fractions
 (`singular_values.csv`, `energy.csv`), time-indexed coefficients
 (`coefficients.csv`), spatial modes (`modes.npy`), and an energy plot
-(`energy.png`). It also writes `mean.npy` when mean subtraction is used.
-Optional `--plot-modes` and `--plot-coefficients` write the selected one-based
-mode plots.
+(`figures/pod_energy.png`). It also writes `mean.npy` when mean subtraction is
+used. Optional `--plot-modes` and `--plot-coefficients` plot the selected
+one-based modes and coefficients (`figures/pod_mode_N.png`,
+`figures/pod_coefficient_N.png`).
 
 `modes.npy` has shape `(n_dof, r)`, where `r` is the retained rank. Each column
 is one spatial POD mode, and rows follow the input DOF/state-column order. For
-image data, `spatial_shape` defines how each mode is reshaped. When present,
+PNG frames of `NY x NX` pixels and for tables read with `--grid-shape NY NX`,
+`modes[:, k - 1].reshape(NY, NX)` is mode `k` on the grid. When present,
 `mean.npy` contains one value per DOF.
 
 The deterministic manufactured POD case has three orthonormal spatial modes
@@ -132,11 +139,13 @@ fluidmodes spod frames/*.png --dt 0.01 --block-size 100 --plot-frequency 5 --plo
 
 An SPOD run writes `eigenvalues.csv` and `eigenvalues.npy` with one row per
 frequency and a leading
-`frequency_cycles_per_input_time` column, `modes.npy`, and `spectrum.png`.
-`mean.npy` is written only if mean subtraction was used. `modes.npy` has shape
-`(n_frequency, n_dof, n_modes_saved)`; its modes are complex and therefore
-selected plots show their real and imaginary parts. Requested plot frequencies
-are matched to the nearest available spectral bin.
+`frequency_cycles_per_input_time` column, `modes.npy`, and
+`figures/spod_spectrum.png`. `mean.npy` is written only if mean subtraction was
+used. `modes.npy` has shape `(n_frequency, n_dof, n_modes_saved)`; its modes are
+complex and therefore selected plots show their real and imaginary parts.
+Requested plot frequencies are matched to the nearest available spectral bin.
+Mode `M` at the `K`-th `--plot-frequency` is plotted to
+`figures/spod_mode_M_frequency_K.png`.
 
 The deterministic manufactured SPOD case contains coherent standing-wave
 structures at 5 and 12 cycles per input-time unit. With `--block-size 100` and
@@ -174,7 +183,7 @@ fluidmodes dmd frames/*.png --dt 0.001 --plot-modes 1 2 --output dmd_output
 
 Each DMD run writes `eigenvalues.csv`, `eigenvalues.npy`, `modes.npy`,
 `amplitudes.npy`, `dynamics.npy`, and `reconstruction.npy`, plus an eigenvalue
-plot (`eigenvalues.png`). These NPY arrays are generally
+plot (`figures/dmd_eigenvalues.png`). These NPY arrays are generally
 complex-valued. `eigenvalues.npy` has shape `(n_modes,)` and contains the
 discrete eigenvalue array itself. `modes.npy` has shape `(n_dof, n_modes)`,
 `amplitudes.npy` has shape `(n_modes,)`, and both `dynamics.npy` and
@@ -184,7 +193,8 @@ respectively. `mean.npy` is written only when mean subtraction was used.
 components, `growth_rate_per_input_time`, signed
 `frequency_cycles_per_input_time`, and amplitude. The growth-rate and
 frequency summary is in this CSV file; it is not part of `eigenvalues.npy`.
-Selected mode plots show the real and imaginary components separately. 
+Selected mode plots (`figures/dmd_mode_N.png`) show the real and imaginary
+components separately.
 
 The deterministic manufactured DMD case comprises two real-valued conjugate
 mode pairs with prescribed eigenvalues, signed frequencies, and growth rates;
@@ -216,6 +226,18 @@ fluidmodes spod --help
 
 `pod`, `spod`, and `dmd` are available for CSV, TXT, and grayscale PNG
 sequences.
+
+Each run writes its results to a new output directory (`--output`) and its
+plots to `figures/` in that directory. The plot names start with the method:
+`pod_`, `dmd_`, or `spod_`. `--figures DIR` writes the plots to `DIR` instead.
+`DIR` may already exist, so several runs can share it:
+
+```bash
+fluidmodes pod snapshots.csv --output results/pod --figures results/figures
+fluidmodes dmd snapshots.csv --output results/dmd --figures results/figures
+```
+
+A run stops before the analysis if one of its plots is already there.
 
 ## Author
 
