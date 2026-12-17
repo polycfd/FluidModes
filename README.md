@@ -29,8 +29,8 @@ recovers prescribed spectral peaks and coherent spatial modes.
 ## Validation examples
 
 The [cylinder-wake example](examples/cylinder_wake/) analyzes POD and DMD of
-a canonical `Re = 100` numerical cylinder wake. It compares FluidModes with
-independent reference calculations and the expected vortex-shedding dynamics.
+a canonical `Re = 100` numerical cylinder wake. It compares FluidModes with an
+independent calculation with NumPy.
 
 The [turbulent-jet SPOD example](examples/turbulent_jet_spod/) analyzes the
 Mach 0.9 turbulent-jet LES dataset with SPOD and compares FluidModes with an
