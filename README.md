@@ -1,5 +1,9 @@
 # FluidModes
 
+<a href="https://github.com/polycfd/FluidModes/actions/workflows/tests.yml"><img src="https://github.com/polycfd/FluidModes/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+
+
 FluidModes is a command-line tool for modal analysis of time-resolved fluid-flow data
 from simulations and experiments. It reads a table of snapshots (CSV or TXT) or a
 sequence of grayscale PNG images and offers three methods:
