@@ -137,10 +137,12 @@ in an order that does not matter:
 | +2.5005 | −0.0084 |
 | −2.5005 | −0.0084 |
 
-DMD recovers both frequencies, and growth rates close to zero: neither wave grows or
-decays. Each wave appears as a pair with frequencies $+f$ and $-f$, which together
-describe one real oscillation. In `example_dmd/figures/dmd_eigenvalues.png`, the four
-eigenvalues lie on the unit circle:
+DMD recovers both frequencies, and growth rates close to zero. Over one oscillation, a
+growth rate $g$ changes a wave's size by the factor $e^{g/f}$, here by less than 0.4 %:
+neither wave noticeably grows or decays. The small negative values come from the noise;
+without it, the growth rates are zero up to rounding errors. Each wave appears as a pair
+with frequencies $+f$ and $-f$, which together describe one real oscillation. In
+`example_dmd/figures/dmd_eigenvalues.png`, the four eigenvalues lie on the unit circle:
 
 ![DMD eigenvalues of the example](figures/getting-started/dmd_eigenvalues.png)
 

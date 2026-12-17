@@ -190,7 +190,8 @@ requires
 - at most $\min(n_\mathrm{blocks}, n_\mathrm{dof})$ saved modes.
 
 Odd block sizes are rejected because PySPOD scales their highest frequency incorrectly
-(see [Eigenvalue scaling](#eigenvalue-scaling)).
+(see [Eigenvalue scaling](#eigenvalue-scaling)). SPOD also needs at least two degrees of
+freedom: for a table with a single data column, PySPOD stops with an error.
 
 
 ## Reading the results
@@ -285,17 +286,20 @@ this means:
   Nyquist frequency, whose eigenvalues are not doubled (see below), the eigenvalue
   depends on the phase $\theta$; for a real $\phi$ it is $A^2\cos^2\theta$.
 - **Sum:** the eigenvalues summed over all modes and frequencies are about $c$ times the
-  total fluctuation energy (the temporal variance, summed over all degrees of freedom),
-  not equal to it. The factor $c$, given below, depends on the block size: 1.38 for
+  time-averaged fluctuation energy, not equal to it. This energy is the temporal
+  variance, summed over all degrees of freedom: the mean square of the fluctuations.
+  (The [POD energy](pod.md#energy) is the sum of the same squares over all snapshots,
+  $n_t$ times larger.) The factor $c$, given below, depends on the block size: 1.38 for
   $N_b = 64$, 1.37 for $N_b = 256$, and close to 1.36 for longer blocks.
 - **Comparison with publications:** many publications, and the MATLAB code `spod.m` that
   accompanies Schmidt & Colonius (2020), report eigenvalues as **power spectral
   densities**: energy per unit frequency, in squared data units per frequency unit,
-  whose sum over modes and frequencies times $\Delta f$ approximately equals the total
-  fluctuation energy. To compare, convert a FluidModes eigenvalue $\lambda$ with
-  $\lambda_\mathrm{PSD} = \lambda/(c\,\Delta f)$. The independent reference of the
-  [turbulent-jet example](../examples/turbulent_jet_spod/) normalizes its Fourier
-  transforms as given below, and agrees with FluidModes to within rounding errors.
+  whose sum over modes and frequencies times $\Delta f$ approximately equals the
+  time-averaged fluctuation energy. To compare, convert a FluidModes eigenvalue
+  $\lambda$ with $\lambda_\mathrm{PSD} = \lambda/(c\,\Delta f)$. The independent
+  reference of the [turbulent-jet example](../examples/turbulent_jet_spod/) normalizes
+  its Fourier transforms as given below, and agrees with FluidModes to within rounding
+  errors.
 - **Odd block sizes** are rejected, because PySPOD scales their highest frequency
   incorrectly (see below).
 
@@ -339,7 +343,7 @@ c = \frac{N_b \sum_j w_j^2}{\left(\sum_j w_j\right)^2} .
 
 For the Hamming window, $c$ is 1.38 for $N_b = 64$, 1.37 for $N_b = 256$, and tends to
 1.36 for long blocks. This factor is also why the eigenvalues sum to about $c$ times the
-total fluctuation energy.
+time-averaged fluctuation energy.
 
 **Exact conversion to power spectral densities.**
 

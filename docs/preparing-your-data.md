@@ -94,7 +94,8 @@ FluidModes, **flatten** each field into one row of the table.
 If your fields are stored in another file format, first load them into NumPy arrays
 with a suitable Python package. For example, `scipy.io.loadmat` reads MATLAB `.mat`
 files; files saved with MATLAB's `-v7.3` option are HDF5 files and need the h5py package
-instead. Both packages are installed along with FluidModes. The `prepare_data.py`
+instead. Both packages are installed along with FluidModes, because PySPOD, which
+FluidModes uses for SPOD, needs them. The `prepare_data.py`
 scripts of the [cylinder-wake example](../examples/cylinder_wake/prepare_data.py) and the
 [turbulent-jet example](../examples/turbulent_jet_spod/prepare_data.py) read one kind
 each.
@@ -198,10 +199,12 @@ complex; plot their real and imaginary parts.
 ## Image sequences (PNG)
 
 Pass one PNG file per snapshot. Each file must be an **8-bit grayscale PNG**, which the
-Pillow imaging library opens in mode `L`. Other PNG types, such as colour, palette,
-16-bit, or grayscale-with-alpha images, are rejected. All frames must have the same
-size. Each pixel is one degree of freedom, and the pixel values (0 to 255) are analyzed
-as they are, without normalization.
+Pillow imaging library opens in mode `L`. Grayscale PNGs with 2 or 4 bits per pixel are
+accepted too: Pillow spreads their levels over the range 0 to 255 (for 2 bits: 0, 85,
+170, 255). Other PNG types, such as 1-bit black-and-white, colour, palette, 16-bit, or
+grayscale-with-alpha images, are rejected. All frames must have the same size. Each
+pixel is one degree of freedom, and the pixel values (0 to 255) are analyzed as they
+are, without normalization.
 
 FluidModes sorts the frames by file name in natural order (`frame_2.png` before
 `frame_10.png`), whatever order they are given in. PNG files carry no time information,
@@ -322,7 +325,8 @@ mkdir frames_every_5th
 ffmpeg -i video.mp4 -vf "select='not(mod(n\,5))',format=gray" -fps_mode passthrough frames_every_5th/frame_%05d.png
 ```
 
-The time step is then 5 times the original one.
+The time step is then 5 times the original one. The option `-fps_mode` needs FFmpeg 5.1
+or later; older versions use `-vsync passthrough` instead.
 
 Lossy video formats such as H.264 (common in `.mp4` files) add compression artefacts,
 which appear as small-scale noise in the modes. If your camera can export

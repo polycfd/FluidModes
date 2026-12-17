@@ -34,7 +34,9 @@ The **energy spectrum** shows the energy fraction of each mode:
 Modes 1 and 2 together carry 81.5 % of the fluctuation energy, so the flow is dominated
 by a single structure: the vortex street. The modes come in pairs of nearly equal energy
 (41.4 % and 40.1 %, then 5.4 % and 5.3 %, …). Pairs like these are typical of travelling
-structures, as explained [below](#mode-pairs).
+structures, as explained [below](#mode-pairs). From mode 43 on, the energy fractions
+level off at about $10^{-13}$: this is the noise level of the simulation data, and these
+modes describe noise, not flow structures.
 
 The **modes** themselves show where each pattern is strong. Red and blue mark vorticity
 of opposite sign:

@@ -38,10 +38,10 @@ computation to run; meaningful results usually need considerably more data.
   must change in time; without it, at least one value must be non-zero.
 - **POD:** at least one snapshot; with mean subtraction (the default), at least two.
 - **DMD:** at least two snapshots, evenly spaced in time.
-- **SPOD:** evenly spaced snapshots; an even block size $N_b$ with $4 \le N_b \le n_t$;
-  an overlap that leaves at least one new snapshot per block; a block size and overlap
-  that give at least two blocks; and at most $\min(n_\mathrm{blocks}, n_\mathrm{dof})$
-  saved modes.
+- **SPOD:** at least two degrees of freedom; evenly spaced snapshots; an even block size
+  $N_b$ with $4 \le N_b \le n_t$; an overlap that leaves at least one new snapshot per
+  block; a block size and overlap that give at least two blocks; and at most
+  $\min(n_\mathrm{blocks}, n_\mathrm{dof})$ saved modes.
 
 
 ## Common pitfalls
