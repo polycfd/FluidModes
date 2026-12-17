@@ -48,7 +48,7 @@ def plot_spatial_mode(result: PODResult, mode_number: int, path: str | Path) -> 
         axis.set_ylabel("Mode amplitude")
     axis.set_title(f"POD mode {mode_number}")
     figure.tight_layout()
-    figure.savefig(path, dpi=150)
+    figure.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(figure)
 
 
