@@ -288,10 +288,13 @@ the sampling rate. Estimate it beforehand, for example from a Strouhal number (t
 dimensionless frequency $fD/U$ of vortex shedding behind a cylinder of diameter $D$ in a
 flow of speed $U$: about 0.2 over a wide range of Reynolds numbers, and about 0.16 at the
 Reynolds number 100 of the cylinder example on page 3), or make a short test recording
-at a higher rate. A
-common rule of thumb is to record about 5 to 10 snapshots per period of the fastest
-oscillation that matters. For example, vortex shedding at 5 Hz needs 25 to 50 snapshots
-per second. The example records 6.4 snapshots per period of its faster wave, at 2.5 Hz.
+at a higher rate. As a starting point, record about 5 to 10 snapshots per period of the
+fastest oscillation that matters. That is more than the two that the Nyquist frequency
+requires, so that at least the first harmonic of the oscillation, at twice its
+frequency, also lies below the Nyquist frequency, and so that an oscillation somewhat
+faster than expected is not aliased. For example, vortex shedding at 5 Hz needs 25 to
+50 snapshots per second. The example records 6.4 snapshots per period of its faster
+wave, at 2.5 Hz.
 
 **How long to record.** The record should contain many periods of the slowest
 oscillation that matters, for two reasons:
@@ -308,8 +311,10 @@ oscillation that matters, for two reasons:
 - **Averaging:** in turbulent or noisy flows, every period looks a little different, and
   results become reliable only as averages over many periods.
 
-As a rule of thumb, record at least 10 periods of the slowest oscillation that matters;
-for turbulent flows, typically hundreds.
+As a starting point, record at least 10 periods of the slowest oscillation that matters;
+the frequency resolution is then a tenth of its frequency. Turbulent flows need many
+more: SPOD averages over a few tens of blocks of several periods each
+([page 5](5_spod.md#choosing-the-block-size)), typically hundreds of periods.
 
 
 ## Key terms

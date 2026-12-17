@@ -118,9 +118,11 @@ In a turbulent flow, the strength and phase of a structure at a given frequency 
 from block to block; the wavepackets of the jet, for example, come and go. An SPOD mode
 therefore has no time history, unlike a POD or DMD mode: SPOD gives no coefficients,
 and its eigenvalue is the average energy of the mode. A spectrum computed from a single
-stretch of turbulent data scatters strongly from
-frequency to frequency; averaging over many blocks reduces this scatter, just as
-averaging repeated measurements reduces measurement noise.
+stretch of turbulent data scatters strongly from frequency to frequency, typically by
+about as much as its own value. Averaging over $K$ independent blocks reduces this
+scatter to about $1/\sqrt{K}$ of the value, just as averaging repeated measurements
+reduces measurement noise ([Harris 1978](https://doi.org/10.1109/PROC.1978.10837)): to
+about 30 % for 10 blocks and about 20 % for 30.
 
 ### The steps
 
@@ -182,7 +184,8 @@ FluidModes input is real, so only non-negative frequencies are reported
 ([page 2](2_basics.md#oscillations-as-complex-numbers)). A physical frequency between two
 resolved frequencies is not resolved exactly; its energy appears at the neighbouring
 frequencies, and the peak is lower than its energy, down to about two thirds halfway
-between them.
+between them (the *scalloping loss* of the window;
+[Harris 1978](https://doi.org/10.1109/PROC.1978.10837)).
 
 Consecutive blocks share $n_\mathrm{overlap} = \lceil N_b \times \text{overlap} \rceil$
 snapshots, where $\lceil\cdot\rceil$ rounds up, and the record gives
@@ -201,13 +204,17 @@ The block size is the most important choice in SPOD, and it is a trade-off: a la
 block gives finer frequency resolution, but fewer blocks to average over. A starting
 point:
 
-1. **Resolution:** choose $N_b$ so that the frequencies you want to tell apart are at
-   least about 4 steps of $\Delta f = 1/(N_b\,\Delta t)$ apart, because the window
-   spreads each frequency over its neighbours on both sides. In the first example, the
-   waves at 1 Hz and 2.5 Hz are 6 steps of 0.25 Hz apart.
+1. **Resolution:** choose $N_b$ so that the frequencies you want to tell apart are more
+   than 2 steps of $\Delta f = 1/(N_b\,\Delta t)$ apart. The window spreads each
+   frequency over its neighbours, and two oscillations of equal strength that are closer
+   than 1.8 $\Delta f$, the 6-dB bandwidth of the Hamming window, merge into a single
+   peak ([Harris 1978](https://doi.org/10.1109/PROC.1978.10837)). A weak oscillation next
+   to a strong one needs more distance. In the first example, the waves at 1 Hz and
+   2.5 Hz are 6 steps of 0.25 Hz apart.
 2. **Number of blocks:** with the default overlap of one half, the formula above gives
    $n_\mathrm{blocks} = \lfloor 2n_t/N_b \rfloor - 1$. For turbulent data, a few tens
-   of blocks give a smooth spectrum; about 30 blocks need $N_b \approx n_t/15$. The jet
+   of blocks reduce the scatter of the spectrum to about 20 % or less
+   ([How SPOD works](#how-spod-works)); about 30 blocks need $N_b \approx n_t/15$. The jet
    has 5000 snapshots, 0.2 time units apart: its block size of 256 gives
    $\lfloor 10\,000/256 \rfloor - 1 = 38$ blocks and
    $\Delta f = 1/(256 \times 0.2) \approx 0.02$, so its peak at 0.234 lies 12 steps above
@@ -216,8 +223,11 @@ point:
    of the record. Peaks that change little are real; a ragged spectrum that changes
    noticeably needs more blocks.
 
-More overlap gives more blocks from the same record, but because overlapping blocks
-share data, the benefit beyond the default of one half is small. [Schmidt & Colonius
+More overlap gives more blocks from the same record, but the blocks then share more
+data. With the Hamming window, blocks that overlap by half are nearly independent;
+three-quarter overlap doubles the number of blocks but reduces the scatter only by a few
+percent ([Harris 1978](https://doi.org/10.1109/PROC.1978.10837)). The default of one
+half is therefore a good choice. [Schmidt & Colonius
 (2020)](https://doi.org/10.2514/1.J058809) discuss these choices in detail.
 
 
@@ -439,7 +449,8 @@ c = \frac{N_b \sum_j w_j^2}{\left(\sum_j w_j\right)^2} .
 ```
 
 For the Hamming window, $c$ is 1.38 for $N_b = 64$, 1.37 for $N_b = 256$, and tends to
-1.36 for long blocks. This factor is also why the eigenvalues sum to about $c$ times the
+1.36 for long blocks, the value that [Harris (1978)](https://doi.org/10.1109/PROC.1978.10837)
+lists. This factor is also why the eigenvalues sum to about $c$ times the
 time-averaged fluctuation energy.
 
 **Exact conversion to power spectral densities.**
@@ -497,6 +508,11 @@ FluidModes reports the resulting number of blocks.
   Transactions on Audio and Electroacoustics*, 15(2), 70–73.
   [doi:10.1109/TAU.1967.1161901](https://doi.org/10.1109/TAU.1967.1161901) — The
   block-averaging method on which the SPOD estimate is based.
+- Harris, F. J. (1978). On the use of windows for harmonic analysis with the discrete
+  Fourier transform. *Proceedings of the IEEE*, 66(1), 51–83.
+  [doi:10.1109/PROC.1978.10837](https://doi.org/10.1109/PROC.1978.10837) — The
+  properties of the Hamming window and other windows: resolution, leakage, scalloping
+  loss, equivalent noise bandwidth, and the effect of overlap.
 - Lumley, J. L. (1967). The structure of inhomogeneous turbulent flows. In *Atmospheric
   Turbulence and Radio Wave Propagation* (eds. A. M. Yaglom and V. I. Tatarski),
   pp. 166–178. Nauka, Moscow (no DOI).

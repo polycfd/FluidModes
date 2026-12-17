@@ -170,7 +170,11 @@ the total energy of all 2000 modes. The six steps above then give:
    shedding ([page 5](5_spod.md#blocks-overlap-and-frequencies)). At the peak, mode 1
    carries 35 times the energy of mode 2: a single structure, the vortex street.
 5. **Cross-check:** the POD coefficient (0.89 Hz), DMD (0.88 to 0.90 Hz), and SPOD
-   (between 0.78 and 0.94 Hz) agree, each within its resolution.
+   (between 0.78 and 0.94 Hz) agree, each within its resolution, and with the 0.889 Hz
+   that [Tu et al. (2014)](https://doi.org/10.1007/s00348-014-1805-6) report for these
+   data. With their cylinder diameter of 9.5 mm and flow speed of 4.35 cm/s, the
+   Strouhal number is $fD/U \approx 0.19$, close to the 0.2 of
+   [page 2](2_basics.md#sampling).
 6. **Robustness:** analyzed separately, the two halves of the record give 0.90 and
    0.88 Hz from the POD coefficient (resolution 0.02 Hz), 0.889 and 0.899 Hz from DMD at
    rank 12, and the SPOD peak at 0.94 Hz in both: the frequency is reliable. The share of

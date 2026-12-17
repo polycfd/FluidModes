@@ -16,7 +16,7 @@ mid-span plane of a cylinder of finite length. Values that are zero in every
 snapshot mark the regions that the laser does not illuminate: the cylinder and
 its shadow. Along the edge of the shadow and at a few other points, single
 vectors are zero in only some snapshots (0.006 % of all values); the example
-keeps them as they are. This example uses the first 2000 snapshots, as [Tu et al. (2014)](https://doi.org/10.1007/s00348-014-1805-6) do.
+keeps them as they are. This example uses the first 2000 snapshots; [Tu et al. (2014)](https://doi.org/10.1007/s00348-014-1805-6) also analyze a series of 2000 snapshots of this data set.
 
 ## Run
 
