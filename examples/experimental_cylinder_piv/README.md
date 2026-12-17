@@ -14,7 +14,7 @@ under CC BY 4.0. It holds the velocity components `u` and `v` on `135 x 80`
 grid points in 8000 snapshots, acquired at 20 Hz in a water channel, in the
 mid-span plane of a cylinder of finite length. Values that are exactly zero
 mark the regions that the laser does not illuminate: the cylinder and its
-shadow. This example uses the first 2000 snapshots, as Tu et al. (2014) do.
+shadow. This example uses the first 2000 snapshots, as [Tu et al. (2014)](https://doi.org/10.1007/s00348-014-1805-6) do.
 
 ## Run
 
@@ -76,7 +76,7 @@ expected for the periodic vortex shedding.
 The DMD eigenvalues lie on or just inside the unit circle: apart from the mean
 flow, the structures decay slowly. In `results/dmd/eigenvalues.csv`, the oscillating pair with the
 largest amplitude has the frequencies `±0.897` Hz, close to the vortex-shedding
-frequency of `0.889` Hz reported by Tu et al. (2014). The mode with the
+frequency of `0.889` Hz reported by [Tu et al. (2014)](https://doi.org/10.1007/s00348-014-1805-6). The mode with the
 frequency `0` and the largest amplitude represents the mean flow, because DMD
 analyzes the snapshots without subtracting their mean.
 

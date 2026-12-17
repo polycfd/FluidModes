@@ -6,9 +6,9 @@ sequence of grayscale PNG images and offers three methods:
 
 | Method | Question it answers |
 |--------|---------------------|
-| [Proper orthogonal decomposition (POD)](docs/pod.md) | Which spatial patterns carry the most energy? |
-| [Dynamic mode decomposition (DMD)](docs/dmd.md) | Which patterns oscillate, at which frequencies, and do they grow or decay? |
-| [Spectral proper orthogonal decomposition (SPOD)](docs/spod.md) | At each frequency, which structures carry the most energy? |
+| [Proper orthogonal decomposition (POD)](docs/3_pod.md) | Which spatial patterns carry the most energy? |
+| [Dynamic mode decomposition (DMD)](docs/4_dmd.md) | Which patterns oscillate, at which frequencies, and do they grow or decay? |
+| [Spectral proper orthogonal decomposition (SPOD)](docs/5_spod.md) | At each frequency, which structures carry the most energy? |
 
 POD is computed with NumPy's singular value decomposition, DMD with the exact DMD of
 [PyDMD](https://github.com/PyDMD/PyDMD), and SPOD with the batch SPOD of
@@ -17,14 +17,17 @@ NumPy files, and plots them.
 
 ## Documentation
 
-- [Getting started](docs/getting-started.md): installation, key terms, and a first
-  example with all three methods
-- [Basics](docs/basics.md): oscillations, waves, complex numbers, sampling, and energy
-- [Preparing your data](docs/preparing-your-data.md): tables, fields on a grid, image
-  sequences, and videos
-- [POD](docs/pod.md), [DMD](docs/dmd.md), and [SPOD](docs/spod.md): how each method
-  works, how to run it, and how to read its results
-- [Interpreting results](docs/interpretation.md): choosing a method and common pitfalls
+Read the pages in this order; each builds on the ones before it.
+
+1. [Getting started](docs/1_getting-started.md): installation, and a first example with
+   all three methods
+2. [Basics](docs/2_basics.md): oscillations, waves, complex numbers, sampling, and energy
+3. [POD](docs/3_pod.md): proper orthogonal decomposition
+4. [DMD](docs/4_dmd.md): dynamic mode decomposition
+5. [SPOD](docs/5_spod.md): spectral proper orthogonal decomposition
+6. [Preparing your data](docs/6_preparing-your-data.md): tables, fields on a grid, image
+   sequences, and videos
+7. [Interpreting results](docs/7_interpretation.md): choosing a method and common pitfalls
 
 Every command lists its options with `--help`, for example `fluidmodes pod --help`.
 
@@ -38,7 +41,7 @@ cd FluidModes
 python -m pip install .
 ```
 
-[Getting started](docs/getting-started.md#installation) shows how to install it in a
+[Getting started](docs/1_getting-started.md#installation) shows how to install it in a
 virtual environment and how to download it without git. To run the tests or change the
 code, install it with `python -m pip install -e ".[dev]"` instead.
 

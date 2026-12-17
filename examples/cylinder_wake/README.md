@@ -3,7 +3,8 @@
 This example applies POD and DMD to the vorticity of the two-dimensional flow
 past a circular cylinder at `Re = 100`, the dataset of J. N. Kutz, S. L.
 Brunton, B. W. Brunton, and J. L. Proctor, *Dynamic Mode Decomposition:
-Data-Driven Modeling of Complex Systems*, SIAM, 2016. The results of
+Data-Driven Modeling of Complex Systems*, SIAM, 2016
+([DOI 10.1137/1.9781611974508](https://doi.org/10.1137/1.9781611974508)). The results of
 FluidModes are checked against an independent calculation with NumPy.
 
 ## Data
@@ -87,7 +88,9 @@ quarter period apart.
 ## References
 
 - J. N. Kutz, S. L. Brunton, B. W. Brunton, and J. L. Proctor, *Dynamic Mode
-  Decomposition: Data-Driven Modeling of Complex Systems*, SIAM, 2016.
+  Decomposition: Data-Driven Modeling of Complex Systems*, SIAM, 2016,
+  [DOI 10.1137/1.9781611974508](https://doi.org/10.1137/1.9781611974508).
 - J. H. Tu, C. W. Rowley, D. M. Luchtenburg, S. L. Brunton, and J. N. Kutz,
   “On dynamic mode decomposition: Theory and applications,” *Journal of
-  Computational Dynamics* 1(2), 391–421, 2014.
+  Computational Dynamics* 1(2), 391–421, 2014,
+  [DOI 10.3934/jcd.2014.1.391](https://doi.org/10.3934/jcd.2014.1.391).

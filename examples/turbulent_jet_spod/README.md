@@ -76,6 +76,6 @@ grid is stretched in both directions.
 
 ## References
 
-- Brès et al., “Importance of the nozzle-exit boundary-layer state in subsonic turbulent jets,” *Journal of Fluid Mechanics* 851, 83–124, 2018.
-- Schmidt et al., “Spectral analysis of jet turbulence,” *Journal of Fluid Mechanics* 855, 953–982, 2018.
-- Towne, Schmidt, and Colonius, “Spectral proper orthogonal decomposition and its relationship to dynamic mode decomposition and resolvent analysis,” *Journal of Fluid Mechanics* 847, 821–867, 2018.
+- Brès et al., “Importance of the nozzle-exit boundary-layer state in subsonic turbulent jets,” *Journal of Fluid Mechanics* 851, 83–124, 2018, [DOI 10.1017/jfm.2018.476](https://doi.org/10.1017/jfm.2018.476).
+- Schmidt et al., “Spectral analysis of jet turbulence,” *Journal of Fluid Mechanics* 855, 953–982, 2018, [DOI 10.1017/jfm.2018.675](https://doi.org/10.1017/jfm.2018.675).
+- Towne, Schmidt, and Colonius, “Spectral proper orthogonal decomposition and its relationship to dynamic mode decomposition and resolvent analysis,” *Journal of Fluid Mechanics* 847, 821–867, 2018, [DOI 10.1017/jfm.2018.283](https://doi.org/10.1017/jfm.2018.283).

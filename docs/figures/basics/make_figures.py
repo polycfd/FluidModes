@@ -1,4 +1,4 @@
-"""Draw the four illustrations of docs/basics.md into this folder.
+"""Draw the four illustrations of docs/2_basics.md into this folder.
 
 Run from anywhere: python docs/figures/basics/make_figures.py
 """

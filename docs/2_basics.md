@@ -1,8 +1,12 @@
-# Basics: oscillations, waves, and sampling
+# 2. Basics: oscillations, waves, and sampling
 
-All three methods in FluidModes describe a flow in the same way: as a sum of **fixed
-spatial patterns**, called **modes**, each multiplied by a **strength that changes in
-time**:
+[Page 1](1_getting-started.md) showed what the three methods find in a small example.
+This page explains the ideas behind those results, using the same example throughout,
+and answers the three questions that page 1 left open: why a travelling wave needs two
+POD modes, why DMD gives each frequency twice, and why SPOD modes have two parts.
+
+All three methods describe a flow in the same way: as a sum of **fixed spatial
+patterns**, called **modes**, each multiplied by a **strength that changes in time**:
 
 ```math
 \text{snapshot at time } t \;\approx\; a_1(t)\,\phi_1 + a_2(t)\,\phi_2 + a_3(t)\,\phi_3 + \dots
@@ -11,17 +15,11 @@ time**:
 Here $\phi_k$ is a mode and $a_k(t)$ its strength. (When the mean of the snapshots is
 subtracted first, as POD and SPOD do by default, the sum describes the snapshot minus
 the mean.) The methods differ in how they choose the modes and in how the strengths may
-change: in [POD](pod.md), the modes are ranked by their energy; in [DMD](dmd.md) and
-[SPOD](spod.md), the strength of each mode oscillates at a single frequency, and in DMD
-it may also grow or decay. (Engineers who know
-*modal analysis* from structural mechanics, where it finds the vibration modes of a
-structure, will recognize the idea; here, the modes are found from measured or simulated
-data.)
-
-This page explains the ideas behind this description: oscillations and waves, the
-complex numbers used to describe them, how fast and how long to record a flow, and what
-*energy* means. Read it after [Getting started](getting-started.md) and before the
-method pages.
+change: in POD, the modes are ranked by their energy; in DMD and SPOD, the strength of
+each mode oscillates at a single frequency, and in DMD it may also grow or decay.
+(Engineers who know *modal analysis* from structural mechanics, where it finds the
+vibration modes of a structure, will recognize the idea; here, the modes are found from
+measured or simulated data.)
 
 
 ## Oscillations
@@ -48,11 +46,45 @@ phase shift (dashed):
 
 Averaged over whole periods, the square of this signal is $A^2/2$, its **mean square**,
 because $\cos^2\beta = \tfrac{1}{2}(1 + \cos 2\beta)$ and the cosine averages to zero.
-(Its square root, $A/\sqrt{2}$, is the root-mean-square or RMS value.) This value
-returns in the section on [energy](#energy).
+(Its square root, $A/\sqrt{2}$, is the root-mean-square or RMS value.)
 
 Measured and simulated signals are sums of many such oscillations, with different
-frequencies, amplitudes, and phases, often together with noise.
+frequencies, amplitudes, and phases, often together with noise. In the example of
+page 1, every probe records two oscillations, one at 1 Hz with the amplitude 1 and one
+at 2.5 Hz with the amplitude 0.5, plus noise.
+
+
+## Energy
+
+Most flows have a **mean**, the average over all snapshots at each point, and
+**fluctuations**, the snapshots minus the mean. In modal analysis, **energy** means a
+sum of squares of the data, usually of the fluctuations, over all *degrees of freedom*:
+the numbers in a snapshot, such as probe readings, values at grid points, or pixels. It
+has the units of the squared data, for example m²/s² for velocities. For velocity
+components on a uniform grid and a fluid of constant density, it is proportional to the
+kinetic energy of the fluctuations, hence the name; for pressure or brightness data,
+*energy* is just the name of this sum of squares.
+
+Because it is a sum of squares, the energy grows with the square of the amplitude. In the
+example, the two waves, of amplitude 1 and 0.5, therefore have energies in the ratio
+$1^2 : 0.5^2 = 4 : 1$: this is why POD found 80 % of the energy in the modes of wave 1
+and 20 % in those of wave 2.
+
+FluidModes uses two versions of the energy:
+
+- **POD** sums the squares over all degrees of freedom and **all snapshots**. The
+  **energy fraction** of a POD mode is its share of this sum. The sum grows with the
+  length of the record.
+- **SPOD** uses the **time-averaged** energy: the same sum divided by the number of
+  snapshots $n_t$, that is, the mean square of the fluctuations, summed over all degrees
+  of freedom. It does not grow with the length of the record, so it can be compared
+  between records. SPOD splits it over the frequencies; energy plotted against frequency
+  is called a **spectrum**.
+
+For a single oscillation of amplitude $A$ at one point, the time-averaged energy is its
+mean square, $A^2/2$. Wave 1 of the example, with the amplitude 1 at 64 probes,
+therefore has the time-averaged energy $64 \times \tfrac{1}{2} = 32$: the height of the
+1 Hz peak in the SPOD spectrum of page 1.
 
 
 ## Travelling and standing waves
@@ -68,7 +100,7 @@ kinds of waves behave very differently:
 - A **travelling wave**, $\sin(\kappa x - 2\pi f t)$, keeps its shape and moves. A
   crest, where $\kappa x - 2\pi f t$ has a fixed value, moves to larger $x$ as $t$ grows,
   by one wavelength per period. Water waves on the open sea and the vortices that a
-  cylinder sheds into its wake move like this.
+  cylinder sheds into its wake move like this, and so do the two waves of the example.
 
 The figure shows both waves at four instants, an eighth of a period apart. The
 travelling wave moves to the right. The standing wave keeps its zeros: it shrinks to
@@ -93,8 +125,11 @@ the zeros of a travelling wave move. A description by fixed patterns with changi
 strengths therefore needs **two patterns for a travelling wave**, but only one for a
 standing wave.
 
-*Where this matters:* [mode pairs in POD](pod.md#mode-pairs), and
-[standing oscillations in DMD](dmd.md#good-to-know).
+This answers the first question of page 1. Wave 1 of the example,
+$\sin(2x - 2\pi \cdot 1\,\mathrm{Hz} \cdot t)$, is the combination of the patterns
+$\sin(2x)$ and $\cos(2x)$ with strengths that oscillate at 1 Hz, a quarter period apart.
+POD's modes 1 and 2 are such a pair of patterns, shifted by a quarter wavelength, and
+their coefficients oscillate a quarter period apart, as the plots on page 1 showed.
 
 
 ## Oscillations as complex numbers
@@ -134,11 +169,13 @@ their vertical parts cancel, and the sum lies on the real axis.
 In complex form, a real oscillation at the frequency $f$ therefore consists of two
 parts, one at $+f$ and one at $-f$. Your data are real, so whenever DMD finds a complex
 part at $+f$, it also finds its conjugate at $-f$; otherwise its result would have an
-imaginary part. This is why [DMD](dmd.md) gives its oscillating modes in pairs with the
-frequencies $+f$ and $-f$, which together describe one real oscillation, and why
-[SPOD](spod.md) gives only frequencies $f \ge 0$ and adds what it finds at $-f$ to what
-it finds at $+f$. The sign of a DMD frequency says nothing about the direction in which
-a wave travels: both members of a pair describe the same wave.
+imaginary part. SPOD, in contrast, gives only frequencies $f \ge 0$ and adds what it
+finds at $-f$ to what it finds at $+f$.
+
+This answers the second question of page 1. DMD found the frequencies $\pm 1$ Hz and
+$\pm 2.5$ Hz: two waves, each described by a pair. The sign of a DMD frequency says
+nothing about the direction in which a wave travels; both members of a pair describe the
+same wave.
 
 **3. A complex mode shows two snapshots.** A complex mode $\phi$, as computed by DMD and
 SPOD, has a complex number at every point. Their real parts form one spatial pattern,
@@ -160,17 +197,17 @@ For a travelling wave, $\phi_\mathrm{r}$ and $\phi_\mathrm{i}$ are the same patt
 shifted by a quarter wavelength, like $\sin(\kappa x)$ and $\cos(\kappa x)$ above: one
 complex mode holds the two patterns for which POD needs two real modes.
 
+This answers the third question of page 1. The SPOD mode at 1 Hz shows wave 1 twice,
+as two sine waves shifted by a quarter wavelength: its real and imaginary parts, two
+snapshots of the wave a quarter period apart.
+
 **4. The phase is arbitrary.** Multiplying $\phi$ by $e^{i\theta}$ gives
 $\mathrm{Re}\{\phi\,e^{i(2\pi f t + \theta)}\}$: the same oscillation, only started at
 a different point of its cycle. Nothing in the data marks which instant of the cycle is
 the start, so a method picks one, and a complex mode is only fixed up to such a factor.
-(In DMD, the amplitude of the mode then takes the opposite factor, so the reconstructed
-flow is the same.) Two runs or two programs can therefore give real and imaginary parts
-that look different, for example swapped or with opposite signs. Only the oscillating
-structure as a whole has a meaning, not the way it is split into the two parts.
-
-*Where this matters:* [pairs of DMD modes](dmd.md#pairs-of-modes),
-[DMD mode plots](dmd.md#mode-plots), and [SPOD modes](spod.md#modes).
+Two runs or two programs can therefore give real and imaginary parts that look
+different, for example swapped or with opposite signs. Only the oscillating structure
+as a whole has a meaning, not the way it is split into the two parts.
 
 
 ## Growth and decay
@@ -197,7 +234,10 @@ $e^{g\tau}$, which is close to $1 + g\tau$ when $g\tau$ is small:
   $g > 0$) within the time $\ln 2 / \lvert g\rvert \approx 0.69 / \lvert g\rvert$, here
   69 seconds.
 
-*Where this matters:* [growth rates in DMD](dmd.md#from-eigenvalues-to-frequencies-and-growth-rates).
+In the example, DMD found the growth rate $g = -0.0084$ per second for the 2.5 Hz wave.
+Per period, this is the factor $e^{-0.0084/2.5} = 0.997$: the wave shrinks by less than
+0.4 % per cycle, so it practically keeps its size, as it should. The small negative value
+comes from the noise; without noise, DMD gives zero up to rounding errors.
 
 
 ## Sampling
@@ -207,7 +247,7 @@ of a simulation, the frames of a camera, or the readings of a probe. The time be
 two snapshots is the **time step** $\Delta t$; for a simulation, this is the time
 between two saved snapshots, not the time step of the solver. The number of snapshots is
 $n_t$, and $1/\Delta t$ is the **sampling rate**, for example 30 frames per second for a
-camera.
+camera, or 16 snapshots per second in the example.
 
 **The Nyquist frequency.** To see an oscillation, more than two snapshots per period are
 needed. With only one snapshot per period, every snapshot catches the same point of the
@@ -216,8 +256,10 @@ the zeros of a sine and show nothing. Snapshots with the time step $\Delta t$ ca
 therefore only represent frequencies below the **Nyquist frequency**
 
 ```math
-f_\mathrm{Nyquist} = \frac{1}{2\,\Delta t} .
+f_\mathrm{Nyquist} = \frac{1}{2\,\Delta t} ,
 ```
+
+8 Hz in the example, which is why its SPOD spectrum ends at 8 Hz.
 
 **Aliasing.** An oscillation faster than the Nyquist frequency does not disappear from
 the snapshots: it shows up as a slower one. For example, a flag that flaps at 20 Hz,
@@ -240,12 +282,12 @@ before sampling (with an *anti-aliasing filter*).
 **How fast to record.** Every oscillation in the flow that is faster than the Nyquist
 frequency must be weak, even if it does not interest you: otherwise it appears at a
 false, lower frequency and spoils the results. So the fastest *strong* oscillation sets
-the sampling rate. Estimate it beforehand, for example from a Strouhal number, or make a
-short test recording at a higher rate. A common rule of thumb is to record about 5 to 10
-snapshots per period of the fastest oscillation that matters. For example, vortex
-shedding at 5 Hz needs 25 to 50 snapshots per second. (The
-[first example](getting-started.md#a-first-example) records 6.4 snapshots per period of
-its faster wave, at 2.5 Hz.)
+the sampling rate. Estimate it beforehand, for example from a Strouhal number (the
+dimensionless frequency $fD/U$ of vortex shedding, about 0.2 behind a cylinder of
+diameter $D$ in a flow of speed $U$), or make a short test recording at a higher rate. A
+common rule of thumb is to record about 5 to 10 snapshots per period of the fastest
+oscillation that matters. For example, vortex shedding at 5 Hz needs 25 to 50 snapshots
+per second. The example records 6.4 snapshots per period of its faster wave, at 2.5 Hz.
 
 **How long to record.** The record should contain many periods of the slowest
 oscillation that matters, for two reasons:
@@ -254,45 +296,39 @@ oscillation that matters, for two reasons:
   drift one full cycle out of step only after the time $1/\delta f$; in a shorter
   record, they look almost the same. A record of length $T_\mathrm{record} = n_t\,\Delta t$
   can therefore only tell apart frequencies that differ by about $1/T_\mathrm{record}$
-  or more. For example, the 20-second record of the first example separates frequencies
-  about 0.05 Hz apart. SPOD splits the record into shorter blocks, so its resolution is
-  one over the length of a block: 0.25 Hz for the 4-second blocks of the first example.
-  This limits how well two close frequencies can be told apart, not how precisely a
-  single clean frequency can be found: DMD finds the 2.5 Hz wave of the first example
-  at 2.5005 Hz.
+  or more. For example, the 20-second record of the example separates frequencies about
+  0.05 Hz apart. SPOD splits the record into shorter blocks, so its resolution is one
+  over the length of a block: 0.25 Hz for the 4-second blocks of the example. This limits
+  how well two close frequencies can be told apart, not how precisely a single clean
+  frequency can be found: DMD finds the 2.5 Hz wave of the example at 2.5005 Hz.
 - **Averaging:** in turbulent or noisy flows, every period looks a little different, and
   results become reliable only as averages over many periods.
 
 As a rule of thumb, record at least 10 periods of the slowest oscillation that matters;
 for turbulent flows, typically hundreds.
 
-*Where this matters:* [evenly spaced snapshots](preparing-your-data.md#evenly-spaced-snapshots),
-[the time step of videos](preparing-your-data.md#the-time-step),
-[DMD frequencies](dmd.md#from-eigenvalues-to-frequencies-and-growth-rates), and
-[SPOD blocks](spod.md#blocks-and-overlap).
 
+## Key terms
 
-## Energy
+The terms used throughout this guide, for reference; some are explained only on the
+following pages.
 
-Most flows have a **mean**, the average over all snapshots at each point, and
-**fluctuations**, the snapshots minus the mean. In modal analysis, **energy** means a
-sum of squares of the data, usually of the fluctuations, over all *degrees of freedom*:
-the numbers in a snapshot, such as probe readings, values at grid points, or pixels. It
-has the units of the squared data, for example m²/s² for velocities. For velocity
-components on a uniform grid and a fluid of constant density, it is proportional to the
-kinetic energy of the fluctuations, hence the name; for pressure or brightness data,
-*energy* is just the name of this sum of squares. FluidModes uses two versions of it:
+| Term | Meaning |
+|------|---------|
+| **Snapshot** | The state of the flow at one instant, for example a velocity field or a camera frame. |
+| **Degree of freedom** | One number in a snapshot: a probe reading, the value at a grid point, one velocity component at a grid point, or a pixel. A snapshot has $n_\mathrm{dof}$ of them. |
+| **Snapshot matrix** | All $n_t$ snapshots side by side as columns: $n_\mathrm{dof}$ rows, $n_t$ columns. (In a CSV file, each snapshot is a row.) |
+| **Mean and fluctuations** | The mean is the average of all snapshots at each point; the fluctuations are the snapshots minus the mean. |
+| **Mode** | A fixed spatial pattern that a method extracts from the data. |
+| **Temporal coefficient** | How strongly a POD mode is present at each instant. |
+| **Energy** | The sum of the squares of the data, usually of the fluctuations; SPOD uses its time average. See [Energy](#energy). |
+| **Rank** | The number of modes kept. Fewer modes give a simpler description, which leaves out weak patterns and noise. |
+| **Frequency and growth rate** | How fast a structure oscillates, and how fast it grows (positive) or decays (negative). In DMD, frequencies come in pairs $+f$ and $-f$. |
+| **DMD eigenvalue** | A complex number per DMD mode: its distance from zero gives the growth or decay per time step, its angle the frequency. |
+| **SPOD eigenvalue** | The time-averaged energy of an SPOD mode at one frequency. |
+| **Spectrum** | A quantity, such as energy, plotted against frequency. (POD's energy spectrum is plotted against the mode number instead.) |
+| **Block** | A piece of the record that SPOD analyzes; SPOD averages over all blocks. |
+| **Nyquist frequency** | $1/(2\Delta t)$ for the time step $\Delta t$: snapshots can only represent oscillations below it, and faster ones appear at false, lower frequencies (see [Sampling](#sampling)). |
+| **Statistically stationary** | A flow whose statistics (mean, fluctuation level, spectra) do not change over the record. |
 
-- [POD](pod.md#energy) sums the squares over all degrees of freedom and **all
-  snapshots**. The **energy fraction** of a POD mode is its share of this sum. This sum
-  grows with the length of the record.
-- [SPOD](spod.md#eigenvalue-scaling) uses the **time-averaged** energy: the same sum
-  divided by the number of snapshots $n_t$, that is, the mean square of the
-  fluctuations, summed over all degrees of freedom. It does not grow with the length of
-  the record, so it can be compared between records. SPOD splits it over the
-  frequencies; energy plotted against frequency is called a **spectrum**.
-
-For a single oscillation of amplitude $A$ at one point, the time-averaged energy is the
-mean square $A^2/2$ from the first section. In the first example, the wave of amplitude
-1 at 64 probes therefore has the time-averaged energy $64 \times \tfrac{1}{2} = 32$, the
-height of the 1 Hz peak in its SPOD spectrum.
+**Next: [3. POD](3_pod.md)**

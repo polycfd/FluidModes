@@ -1,31 +1,33 @@
-# Preparing your data
+# 6. Preparing your data
 
-FluidModes reads either **one table** (a CSV or TXT file) or **a sequence of PNG
-images**. This page shows how to get there from the data you have:
+Pages 1 to 5 used data that were ready for FluidModes. This page shows how to bring your
+own data into that form. FluidModes reads either **one table** (a CSV or TXT file) or
+**a sequence of PNG images**. Before you record or export data, check
+[how fast and how long to record](2_basics.md#sampling) on page 2: no preparation can
+repair snapshots that are too far apart or a record that is too short.
 
 | You have … | Read |
 |------------|------|
 | Time series from probes or sensors | [Tables](#tables-csv-and-txt) |
-| Fields on a grid: simulation output, PIV vector fields | [Fields on a grid](#fields-on-a-grid) |
+| Fields on a grid: simulation output, PIV (particle image velocimetry) vector fields | [Fields on a grid](#fields-on-a-grid) |
 | A sequence of camera images | [Image sequences](#image-sequences-png) |
 | A video, for example from a high-speed camera | [Videos](#videos) |
 
 
 ## How FluidModes sees your data
 
-FluidModes works with **snapshots**: the state of the flow at one instant. Each snapshot
-is a list of $n_\mathrm{dof}$ numbers, one per **degree of freedom**: a probe reading,
-the value at a grid point, one velocity component at a grid point, or a pixel.
-FluidModes stores the $n_t$ snapshots as the columns of the **snapshot matrix**, which
-has $n_\mathrm{dof}$ rows and $n_t$ columns.
+As on the previous pages, each snapshot is a list of $n_\mathrm{dof}$ numbers, its
+degrees of freedom: probe readings, values at grid points, velocity components, or
+pixels ([page 2](2_basics.md#energy), [page 3](3_pod.md#snapshots-and-the-snapshot-matrix)).
+Two consequences matter when you prepare your data:
 
-FluidModes does not know the positions of the degrees of freedom or the distances
-between them; it treats them as a plain list. (It keeps only the size of the grid, to
-plot modes as images: the frame size for PNG input, and the size given with
-`--grid-shape` for tables, see [Writing the table](#writing-the-table).) It also treats
-**all of them equally**: it does not
-rescale variables and does not weight grid points by cell area or volume. The sections
-below show how to account for that when it matters.
+- FluidModes does not know the positions of the degrees of freedom or the distances
+  between them; it treats them as a plain list. It keeps only the size of the grid, to
+  plot modes as images: the frame size for PNG input, and the size given with
+  `--grid-shape` for tables (see [Writing the table](#writing-the-table)).
+- It treats **all of them equally**: it does not rescale variables and does not weight
+  grid points by cell area or volume. The sections below show how to account for that
+  when it matters.
 
 
 ## Tables (CSV and TXT)
@@ -68,7 +70,7 @@ unit and growth rates in 1 per time unit; with time in seconds, these are Hz and
 
 ### Evenly spaced snapshots
 
-[DMD](dmd.md) and [SPOD](spod.md) need snapshots that are **evenly spaced** in time.
+[DMD](4_dmd.md) and [SPOD](5_spod.md) need snapshots that are **evenly spaced** in time.
 They use the mean spacing of the $n_t$ time values as the time step,
 
 ```math
@@ -81,7 +83,7 @@ columns that were rounded to a few decimals, but rejects missing or irregularly 
 snapshots. A timing error of $0.01\,\Delta t$ shifts the phase of the fastest resolvable
 oscillation, at frequency $1/(2\Delta t)$, by at most 1.8°. If your snapshots are not
 evenly spaced, interpolate them onto an even time grid before using DMD or SPOD.
-[POD](pod.md) does not use the time values in its calculation and accepts uneven
+[POD](3_pod.md) does not use the time values in its calculation and accepts uneven
 spacing.
 
 
@@ -103,16 +105,17 @@ each.
 **Check the order of the axes** before you write the table: the code below expects time
 on the first axis. MATLAB data often have time on the last axis, which
 `np.moveaxis(u, -1, 0)` moves to the front. h5py returns MATLAB arrays with all their
-axes in reverse order, the spatial ones included. If time is not on the first axis, the
-arrays are still reshaped without an error, but each row of the table then mixes values
-from different snapshots.
+axes in reverse order, the spatial ones included; `np.transpose(u)` reverses them back
+to MATLAB's order. If time is not on the first axis, the arrays are still reshaped
+without an error, but each row of the table then mixes values from different snapshots.
 
 ### Writing the table
 
-Flattening lists the values of a 2-D or 3-D field one after the other, with the last
-index varying fastest (NumPy's default order). For an array that holds all snapshots,
-`p.reshape(len(t), -1)` flattens every snapshot in this way and gives one row per
-snapshot.
+Flattening lists the values of a 2-D or 3-D field one after the other, row by row, with
+the last index varying fastest (NumPy's default order). For example, the field with the
+rows `[a, b, c]` and `[d, e, f]` becomes `a, b, c, d, e, f`. For an array that holds
+all snapshots, `p.reshape(len(t), -1)` flattens every snapshot in this way and gives one
+row per snapshot.
 
 **One field per row.** If each row holds one 2-D field, tell FluidModes the size of the
 grid with `--grid-shape`, and it plots the modes as images instead of lines. For fields
@@ -170,9 +173,10 @@ u_mode = modes[:n, k - 1].reshape(ny, nx)  # u part of mode k
 v_mode = modes[n:, k - 1].reshape(ny, nx)  # v part of mode k
 ```
 
-The same works for DMD modes, `modes[:, k - 1]`, and SPOD modes, `modes[i, :, k - 1]`
-at the `i`-th frequency (counting from 0, in the order of `eigenvalues.csv`). Both are
-complex; plot their real and imaginary parts.
+The same works for DMD modes, `modes[:, k - 1]`, and SPOD modes, `modes[i, :, k - 1]`,
+where `i` is the row of the frequency in `eigenvalues.csv`, counting the rows below the
+header from 0. Both are complex; plot their real and imaginary parts
+([page 2](2_basics.md#oscillations-as-complex-numbers)).
 
 ### Different variables, non-uniform grids, and masks
 
@@ -182,9 +186,10 @@ complex; plot their real and imaginary parts.
   reference scale.
 - **Non-uniform grids:** every grid point counts equally, so finely resolved regions
   weigh more than coarse ones. For energies that account for the cell sizes, multiply
-  each column by the square root of its cell area (or volume) before writing the table.
-  Divide the resulting modes (POD, DMD, or SPOD) by the same factors to recover their
-  physical shapes.
+  each column by the square root of its cell area (or volume) before writing the table:
+  the energy is a sum of squares, so each square is then weighted by the area. Divide
+  the resulting modes (POD, DMD, or SPOD) by the same factors to recover their physical
+  shapes.
 - **Masked regions:** regions without data, such as the masked area around a body in
   PIV, can be kept at a constant value. A value that does not change in time has no
   fluctuation, so after mean subtraction it does not contribute to POD or SPOD.
@@ -216,10 +221,10 @@ fluidmodes pod frames/*.png --dt 0.001 --output pod_output
 ```
 
 `--dt` is only accepted for PNG input, `--grid-shape` only for tables, and tables and
-images cannot be mixed in one analysis. The mode plots of image data are shown as images, in the orientation of the
-input frames. To work with `modes.npy` yourself, reshape mode `k` with
-`modes[:, k - 1].reshape(height, width)`, where `height` and `width` are the frame size
-in pixels.
+images cannot be mixed in one analysis. The mode plots of image data are shown as
+images, in the orientation of the input frames. To work with `modes.npy` yourself,
+reshape mode `k` with `modes[:, k - 1].reshape(height, width)`, where `height` and
+`width` are the frame size in pixels.
 
 ### Converting images
 
@@ -341,3 +346,5 @@ while they run. For example, 2000 frames of $1024 \times 1024$ pixels give about
 $2.1 \times 10^9$ values, or about 17 GB, which is more than most computers can handle.
 Cropping to the region of interest, reducing the resolution, and analyzing a shorter
 time window all reduce this quickly.
+
+**Next: [7. Interpreting results](7_interpretation.md)**
