@@ -21,29 +21,34 @@ Read the pages in this order; each builds on the ones before it.
 
 1. [Getting started](docs/1_getting-started.md): installation, and a first example with
    all three methods
-2. [Basics](docs/2_basics.md): oscillations, waves, complex numbers, sampling, and energy
+2. [Basics](docs/2_basics.md): oscillations, energy, waves, complex numbers, growth and
+   decay, and sampling
 3. [POD](docs/3_pod.md): proper orthogonal decomposition
 4. [DMD](docs/4_dmd.md): dynamic mode decomposition
 5. [SPOD](docs/5_spod.md): spectral proper orthogonal decomposition
 6. [Preparing your data](docs/6_preparing-your-data.md): tables, fields on a grid, image
    sequences, and videos
-7. [Interpreting results](docs/7_interpretation.md): choosing a method and common pitfalls
+7. [Interpreting results](docs/7_interpretation.md): choosing a method, a workflow for
+   your own data, checking the results, and a worked example on measured data
 
 Every command lists its options with `--help`, for example `fluidmodes pod --help`.
 
 ## Installation
 
-FluidModes requires Python 3.10 or later. Download it and install it with pip:
+FluidModes requires Python 3.10 or later. Download it and install it in a virtual
+environment:
 
 ```bash
 git clone https://github.com/polycfd/FluidModes.git
 cd FluidModes
+python -m venv .venv
+source .venv/bin/activate          # on Windows: .venv\Scripts\activate
 python -m pip install .
 ```
 
-[Getting started](docs/1_getting-started.md#installation) shows how to install it in a
-virtual environment and how to download it without git. To run the tests or change the
-code, install it with `python -m pip install -e ".[dev]"` instead.
+[Getting started](docs/1_getting-started.md#installation) explains these steps. To run
+the tests or change the code, install it with `python -m pip install -e ".[dev]"`
+instead.
 
 ## Verification
 

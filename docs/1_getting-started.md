@@ -22,10 +22,7 @@ page, [2. Basics](2_basics.md), explains why the results look the way they do.
 FluidModes requires Python 3.10 or later. The commands below download FluidModes with
 [git](https://git-scm.com) and install it in a *virtual environment*, a separate Python
 installation for this project that keeps its packages apart from your other software.
-Without git, download the repository from
-[its GitHub page](https://github.com/polycfd/FluidModes) instead, using **Code** and then
-**Download ZIP**, unpack it, and change into the unpacked folder in place of the first
-two commands. If your system does not know the command `python`, use `python3` instead.
+If your system does not know the command `python`, use `python3` instead.
 
 ```bash
 git clone https://github.com/polycfd/FluidModes.git

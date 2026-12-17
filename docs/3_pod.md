@@ -41,8 +41,10 @@ all 320 snapshots, of its squared coefficient. A coefficient that oscillates wit
 amplitude $\sqrt{32} \approx 5.66$ has the mean square 16, so mode 1 has the energy
 $320 \times 16 = 5120$ (FluidModes gives 5142, because of the noise). The total energy
 of the fluctuations is 12 867: 10 240 for wave 1 ($64 \times 320 \times \tfrac{1}{2}$),
-2560 for wave 2, and 51 for the noise. Mode 1 therefore has $5142 / 12\,867 = 40.0$ % of
-the energy.
+2560 for wave 2, and 67 from the noise. Of these 67, 50 are the squares of the noise
+itself; the other 17 are the products $2 \times \text{wave} \times \text{noise}$ in the
+squares of the data, which cancel on average but not exactly in a finite record. Mode 1
+therefore has $5142 / 12\,867 = 40.0$ % of the energy.
 
 **The sign is arbitrary.** Multiplying a mode and its coefficient by $-1$ does not change
 their product, so POD may return either sign, and your plots may look flipped.
@@ -66,8 +68,9 @@ Modes 1 and 2 together carry 81.5 % of the fluctuation energy, so the flow is do
 by a single structure: the vortex street. The modes come in pairs of nearly equal energy
 (41.4 % and 40.1 %, then 5.4 % and 5.3 %, …): the vortex street travels downstream, and
 a travelling structure needs a pair of modes, just like the waves of the first example.
-From mode 43 on, the energy fractions level off at about $10^{-13}$: this is the noise
-level of the simulation data, and these modes describe noise, not flow structures.
+From mode 43 on, the energy fractions level off at about $10^{-13}$: the data were stored
+with 6 significant digits, and these modes describe the resulting rounding errors, not
+flow structures.
 
 The **modes** show where each pattern is strong. In these images, the flow goes from left
 to right, and the white disc on the left is the cylinder; the axes count the grid points,
@@ -249,7 +252,8 @@ A mode plot shows the pattern $\phi_k$: an image for PNG input and for tables re
 `--grid-shape`, otherwise a line over the degree-of-freedom index (the data columns of
 the table, counted from 0). Images show positive values in red and negative values in
 blue, on a colour scale symmetric about zero. Regions with large positive or negative
-values are where the mode contributes most.
+values are where the mode contributes most. The axis or colour bar labelled *Mode
+amplitude* gives these values of the mode, not the amplitude of an oscillation.
 
 A coefficient plot shows $a_k(t)$, the strength of mode $k$ in each snapshot. A periodic
 flow gives nearly sinusoidal coefficients, as in the first example; irregular
@@ -263,6 +267,35 @@ nearly equal energy, their patterns are shifted by a quarter wavelength, and the
 coefficients oscillate at the same frequency, a quarter period apart. Together they
 describe one travelling structure, and their combined energy is its energy. A standing
 oscillation, such as $\sin(\kappa x)\cos(2\pi f t)$, needs only a single mode.
+
+### The frequency of a coefficient
+
+POD does not compute frequencies, but you can read the frequency of a periodic
+coefficient from `coefficients.csv`. A *Fourier transform* splits a signal into
+oscillations at the frequencies $0, 1/T_\mathrm{record}, 2/T_\mathrm{record}, \dots$ up
+to the Nyquist frequency, for a record of length $T_\mathrm{record}$
+([page 2](2_basics.md#sampling)), and gives how strongly each of them is present. This
+snippet prints the strongest of them for mode 1; unlike POD itself, it needs evenly
+spaced snapshots:
+
+```python
+import numpy as np
+
+table = np.loadtxt("pod_output/coefficients.csv", delimiter=",", skiprows=1, ndmin=2)
+time, a1 = table[:, 0], table[:, 1]            # time and coefficient of mode 1
+dt = time[1] - time[0]                         # the snapshots are evenly spaced
+power = np.abs(np.fft.rfft(a1)) ** 2           # how strongly each frequency is present
+frequencies = np.fft.rfftfreq(a1.size, dt)     # 0, 1/T_record, 2/T_record, ...
+strongest = np.argmax(power[1:]) + 1           # skip frequency 0, the mean of a1
+print(f"mode 1 oscillates mainly at {frequencies[strongest]:.4g}, "
+      f"resolution {frequencies[1]:.3g}")
+```
+
+For the first example, it gives 1 Hz, the frequency of wave 1, with a resolution of
+0.05 Hz. For the cylinder wake, it gives 0.1656, with a resolution of 0.033: the
+shedding frequency, which [DMD](4_dmd.md#a-real-flow-the-wake-behind-a-cylinder)
+determines more precisely. The result is always one of the frequencies
+$k/T_\mathrm{record}$, so it can be off by up to half the resolution.
 
 ### How many modes to keep
 

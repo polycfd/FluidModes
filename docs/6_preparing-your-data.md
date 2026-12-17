@@ -29,6 +29,14 @@ Two consequences matter when you prepare your data:
   grid points by cell area or volume. The sections below show how to account for that
   when it matters.
 
+The modes are spatial patterns, so the methods need many degrees of freedom. A single
+probe signal has only one: POD then gives a single mode whose coefficient is the signal
+minus its mean (possibly with the opposite sign), DMD gives a single mode with a real
+eigenvalue, while an oscillation needs a pair of modes
+([page 4](4_dmd.md#pairs-of-modes)), and SPOD stops with an error. To find the
+frequencies of a single signal, apply the Fourier transform of
+[page 3](3_pod.md#the-frequency-of-a-coefficient) to the signal itself.
+
 
 ## Tables (CSV and TXT)
 
@@ -163,6 +171,7 @@ index. To work with them as fields, for example to plot the `u` and `v` parts of
 separately, reshape them with the same ordering:
 
 ```python
+import matplotlib.pyplot as plt
 import numpy as np
 
 # ny, nx: the grid size, in the order used when writing the table
@@ -171,12 +180,31 @@ k = 1                                      # mode number, counting from 1
 n = ny * nx
 u_mode = modes[:n, k - 1].reshape(ny, nx)  # u part of mode k
 v_mode = modes[n:, k - 1].reshape(ny, nx)  # v part of mode k
+
+# Red for positive and blue for negative values, as in FluidModes' plots;
+# the two parts one above the other for wide fields, side by side for tall ones:
+figure, axes = plt.subplots(2, 1) if nx > ny else plt.subplots(1, 2, figsize=(9, 5))
+for axis, part, name in zip(axes, (u_mode, v_mode), ("u", "v")):
+    limit = np.abs(part).max()
+    image = axis.imshow(part, cmap="RdBu_r", vmin=-limit, vmax=limit)
+    axis.set_title(f"{name} part of mode {k}")
+    figure.colorbar(image, ax=axis)
+figure.savefig("mode_uv.png", dpi=150)
 ```
+
+For the [PIV example](../examples/experimental_cylinder_piv/), with `ny, nx = 135, 80`,
+it gives the figure below. In this data set, the first grid axis runs against the flow:
+the cylinder sits at the bottom edge of the images, and the flow goes upwards. The `u`
+part, along the flow, has opposite signs on the two sides of the wake's centre line; the
+`v` part, across the flow, has the same sign on both sides, as the vortex street pushes
+the fluid back and forth across the wake.
+
+![The u and v parts of POD mode 1 of the PIV example](figures/preparing-your-data/piv_pod_mode_1_uv.png)
 
 The same works for DMD modes, `modes[:, k - 1]`, and SPOD modes, `modes[i, :, k - 1]`,
 where `i` is the row of the frequency in `eigenvalues.csv`, counting the rows below the
-header from 0. Both are complex; plot their real and imaginary parts
-([page 2](2_basics.md#oscillations-as-complex-numbers)).
+header from 0. Both are complex; plot their real and imaginary parts, for example
+`u_mode.real` and `u_mode.imag` ([page 2](2_basics.md#oscillations-as-complex-numbers)).
 
 ### Different variables, non-uniform grids, and masks
 
@@ -332,6 +360,12 @@ ffmpeg -i video.mp4 -vf "select='not(mod(n\,5))',format=gray" -fps_mode passthro
 
 The time step is then 5 times the original one. The option `-fps_mode` needs FFmpeg 5.1
 or later; older versions use `-vsync passthrough` instead.
+
+Keeping every 5th frame also lowers the Nyquist frequency by a factor of 5.
+Oscillations between the new and the original Nyquist frequency then appear at false,
+lower frequencies ([aliasing](2_basics.md#sampling)). Skip frames only if the flow has
+no strong oscillations above the new Nyquist frequency, $1/(2 \times 5\,\Delta t)$,
+where $\Delta t$ is the original time step.
 
 Lossy video formats such as H.264 (common in `.mp4` files) add compression artefacts,
 which appear as small-scale noise in the modes. If your camera can export

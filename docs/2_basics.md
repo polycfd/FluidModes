@@ -78,8 +78,11 @@ FluidModes uses two versions of the energy:
 - **SPOD** uses the **time-averaged** energy: the same sum divided by the number of
   snapshots $n_t$, that is, the mean square of the fluctuations, summed over all degrees
   of freedom. It does not grow with the length of the record, so it can be compared
-  between records. SPOD splits it over the frequencies; energy plotted against frequency
-  is called a **spectrum**.
+  between records. SPOD distributes it over the frequencies; energy plotted against
+  frequency is called a **spectrum**. SPOD's values over all frequencies add up to
+  somewhat more than the time-averaged energy, about 1.4 times, because SPOD also shows
+  each oscillation, weaker, at the neighbouring frequencies
+  ([page 5](5_spod.md#the-first-example-revisited)).
 
 For a single oscillation of amplitude $A$ at one point, the time-averaged energy is its
 mean square, $A^2/2$. Wave 1 of the example, with the amplitude 1 at 64 probes,
@@ -283,8 +286,10 @@ before sampling (with an *anti-aliasing filter*).
 frequency must be weak, even if it does not interest you: otherwise it appears at a
 false, lower frequency and spoils the results. So the fastest *strong* oscillation sets
 the sampling rate. Estimate it beforehand, for example from a Strouhal number (the
-dimensionless frequency $fD/U$ of vortex shedding, about 0.2 behind a cylinder of
-diameter $D$ in a flow of speed $U$), or make a short test recording at a higher rate. A
+dimensionless frequency $fD/U$ of vortex shedding behind a cylinder of diameter $D$ in a
+flow of speed $U$: about 0.2 over a wide range of Reynolds numbers, and about 0.16 at the
+Reynolds number 100 of the cylinder example on page 3), or make a short test recording
+at a higher rate. A
 common rule of thumb is to record about 5 to 10 snapshots per period of the fastest
 oscillation that matters. For example, vortex shedding at 5 Hz needs 25 to 50 snapshots
 per second. The example records 6.4 snapshots per period of its faster wave, at 2.5 Hz.
@@ -325,7 +330,7 @@ following pages.
 | **Rank** | The number of modes kept. Fewer modes give a simpler description, which leaves out weak patterns and noise. |
 | **Frequency and growth rate** | How fast a structure oscillates, and how fast it grows (positive) or decays (negative). In DMD, frequencies come in pairs $+f$ and $-f$. |
 | **DMD eigenvalue** | A complex number per DMD mode: its distance from zero gives the growth or decay per time step, its angle the frequency. |
-| **SPOD eigenvalue** | The time-averaged energy of an SPOD mode at one frequency. |
+| **SPOD eigenvalue** | The energy of an SPOD mode at one frequency. For a single oscillation, the peak value is its time-averaged energy; summed over all frequencies, the values are about 1.4 times the time-averaged energy. |
 | **Spectrum** | A quantity, such as energy, plotted against frequency. (POD's energy spectrum is plotted against the mode number instead.) |
 | **Block** | A piece of the record that SPOD analyzes; SPOD averages over all blocks. |
 | **Nyquist frequency** | $1/(2\Delta t)$ for the time step $\Delta t$: snapshots can only represent oscillations below it, and faster ones appear at false, lower frequencies (see [Sampling](#sampling)). |

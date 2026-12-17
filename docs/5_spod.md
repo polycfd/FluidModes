@@ -2,11 +2,15 @@
 
 SPOD answers the question: **at each frequency, which spatial patterns carry the most
 energy in a statistically stationary flow**, that is, a flow whose statistics do not
-change over the record? It combines the two ideas of the previous pages: like
-[POD](3_pod.md), it ranks patterns by their energy, and like [DMD](4_dmd.md), each of
-its modes oscillates at a single frequency. On [page 1](1_getting-started.md), SPOD
-found the energies of the two waves of the example at their frequencies. This page
-explains how SPOD works, how to run it on your own data, and how to read its results.
+change over the record? It combines the strengths of the two previous methods. A
+[POD](3_pod.md) mode is ranked by its energy, but it generally mixes many frequencies.
+A [DMD](4_dmd.md) mode has a single frequency, but DMD fits one model to the whole
+record, so in turbulent or noisy data its modes are not averages and can be sensitive to
+the noise. SPOD ranks its modes by energy, like POD, gives each of them a single
+frequency, like DMD, and averages over many pieces of the record. On
+[page 1](1_getting-started.md), SPOD found the energies of the two waves of the example
+at their frequencies. This page explains how SPOD works, how to run it on your own data,
+and how to read its results.
 
 
 ## SPOD in a nutshell
@@ -37,8 +41,9 @@ frequencies, 0.25 Hz apart, and 1 Hz and 2.5 Hz are among them.
 at that frequency and found the patterns that carry the most energy on average: the
 SPOD modes. Their energies are called the **SPOD eigenvalues**, because SPOD computes
 them as the eigenvalues of a matrix; they are energies, not related to the eigenvalues of
-DMD. There are 9 modes at each frequency, one per block, ranked by energy, and the
-*leading* eigenvalue is that of mode 1. It is the time-averaged energy
+DMD. There are as many modes at each frequency as blocks, here 9, ranked by energy; each
+of them is found from all 9 blocks together, not from a single block. The *leading*
+eigenvalue is that of mode 1. It is the time-averaged energy
 ([page 2](2_basics.md#energy)): 32 for wave 1 and 8 for wave 2. At these two
 frequencies, mode 2 carries only about 0.001, the level of the noise: a single
 structure, the wave, holds the energy there.
@@ -47,8 +52,10 @@ structure, the wave, holds the energy there.
 multiplies it by a smooth weighting, a **window**, for the reason explained under
 [The steps](#the-steps). The window makes each wave also appear, about a fifth as
 strong, at the neighbouring frequencies: 6.1 beside the peak of 32, and 1.5 beside the
-peak of 8. The peaks themselves keep the full energy of the waves. Away from the waves,
-the spectrum lies at about 0.001: the noise.
+peak of 8. The peaks themselves keep the full energy of the waves, so a peak and its two
+neighbours together add up to more than the energy of the wave: $32 + 6.1 + 6.1 = 44$,
+about 1.4 times 32 (see [Eigenvalue scaling](#eigenvalue-scaling)). Away from
+the waves, the spectrum lies at about 0.001: the noise.
 
 **The modes.** SPOD modes are complex, so their plots show a real and an imaginary
 part, two snapshots of the wave a quarter period apart
@@ -79,7 +86,8 @@ vertical axis:
 Unlike the clean waves of the first example, the turbulent jet has energy at all
 frequencies, with a broad peak at $f = 0.234$ (in the simulation's time units). There,
 mode 1 carries 10.9 times the energy of mode 2 (columns `mode_1` and `mode_2` of
-`eigenvalues.csv`): at these frequencies, a single structure dominates the jet. At high
+`eigenvalues.csv`, plotted under [The spectrum](#the-spectrum)): at these frequencies, a
+single structure dominates the jet. At high
 frequencies the modes come closer together; at $f = 2.4$, mode 1 carries 1.4 times the
 energy of mode 2.
 
@@ -99,13 +107,6 @@ travel along the jet, whose wavelength shortens as the frequency increases.
 
 
 ## How SPOD works
-
-### Why another method?
-
-POD ranks patterns by their energy over the whole record, but a single POD mode
-generally mixes many frequencies. DMD gives modes with a single frequency each, but it
-fits one model to one record, so its modes are not averages and can be sensitive to
-noise in turbulent data.
 
 SPOD is designed for **statistically stationary** flows. In such a flow, every stretch
 of the record is a sample of the same statistics. SPOD uses many such samples, the
@@ -176,7 +177,8 @@ resolved frequencies is not resolved exactly; its energy appears at the neighbou
 frequencies.
 
 Consecutive blocks share $n_\mathrm{overlap} = \lceil N_b \times \text{overlap} \rceil$
-snapshots, where $\lceil\cdot\rceil$ rounds up, and the record gives
+snapshots, where $\lceil\cdot\rceil$ rounds up (for a few settings, one more; see
+[Rounding of the overlap](#rounding-of-the-overlap)), and the record gives
 
 ```math
 n_\mathrm{blocks} = \left\lfloor \frac{n_t - n_\mathrm{overlap}}{N_b - n_\mathrm{overlap}} \right\rfloor
@@ -192,13 +194,17 @@ The block size is the most important choice in SPOD, and it is a trade-off: a la
 block gives finer frequency resolution, but fewer blocks to average over. A starting
 point:
 
-1. **Resolution:** choose $N_b$ so that the frequencies you want to tell apart are
-   several $\Delta f$ apart, because the window spreads each frequency over its
-   neighbours. In the first example, the waves at 1 Hz and 2.5 Hz are 6 steps of
-   0.25 Hz apart.
-2. **Number of blocks:** check that the record gives enough blocks for averaging. For
-   turbulent data, a few tens of blocks give a smooth spectrum; the jet uses 38. If
-   there are too few, record longer, or accept a coarser resolution.
+1. **Resolution:** choose $N_b$ so that the frequencies you want to tell apart are at
+   least about 4 steps of $\Delta f = 1/(N_b\,\Delta t)$ apart, because the window
+   spreads each frequency over its neighbours on both sides. In the first example, the
+   waves at 1 Hz and 2.5 Hz are 6 steps of 0.25 Hz apart.
+2. **Number of blocks:** with the default overlap of one half, the formula above gives
+   $n_\mathrm{blocks} = \lfloor 2n_t/N_b \rfloor - 1$. For turbulent data, a few tens
+   of blocks give a smooth spectrum; about 30 blocks need $N_b \approx n_t/15$. The jet
+   has 5000 snapshots, 0.2 time units apart: its block size of 256 gives
+   $\lfloor 10\,000/256 \rfloor - 1 = 38$ blocks and
+   $\Delta f = 1/(256 \times 0.2) \approx 0.02$, so its peak at 0.234 lies 12 steps above
+   zero. If the record cannot give both, record longer, or accept a coarser resolution.
 3. **Check the result:** compare the spectra for two block sizes, or for the two halves
    of the record. Peaks that change little are real; a ragged spectrum that changes
    noticeably needs more blocks.
@@ -224,12 +230,12 @@ must be evenly spaced in time. The options are:
 | `--overlap OV` | Fraction of each block shared with the next block, from 0 up to (but not including) 1 (default 0.5). |
 | `--modes M` | Number of modes saved at every frequency (default 1). This affects only `modes.npy`, not the eigenvalues. |
 | `--no-subtract-mean` | Analyze the raw snapshots instead of the fluctuations. |
-| `--plot-frequency F` | Plot modes at the frequency nearest to `F`; repeat the option for each frequency. FluidModes prints the frequency it selected. |
+| `--plot-frequency F` | Plot modes at the frequency nearest to `F`; repeat the option for each frequency. FluidModes prints the frequency it selected; its messages call the resolved frequencies *bins*. |
 | `--plot-modes 1 2 …` | Which saved modes to plot at each requested frequency (default: mode 1). Requires `--plot-frequency`. |
 | `--dt DT` | Time step between frames; required for PNG input. |
 | `--grid-shape NY NX` | For a table with one field per row: the grid size, so that modes are plotted as images (see [Preparing your data](6_preparing-your-data.md#writing-the-table)). |
 | `--output DIR` | Output directory, which must not exist yet (default: `spod_output`). |
-| `--figures DIR` | Directory for the plots (default: `figures/` in the output directory). It may already exist, so that several runs can share it; a run stops before the analysis if one of its plots is already there. |
+| `--figures DIR` | Directory for the plots (default: `figures/` in the output directory), as for [POD](3_pod.md#running-pod). |
 | `--digits D` | Significant digits of the eigenvalues in `eigenvalues.csv`, from 1 to 17 (default: 8). |
 
 For example, saving two modes per frequency and plotting both at the frequencies nearest
@@ -242,14 +248,18 @@ fluidmodes spod your_data.csv --block-size 100 --modes 2 --plot-frequency 5 --pl
 FluidModes checks that the settings make sense before running the SPOD calculation. It
 requires
 
-- at least two degrees of freedom (for a table with a single data column, PySPOD stops
-  with an error);
 - an even block size with $4 \le N_b \le n_t$ (odd block sizes are rejected, see
   [Odd block sizes](#odd-block-sizes));
 - an overlap that leaves at least one new snapshot per block,
   $n_\mathrm{overlap} \le N_b - 1$;
-- at least two blocks;
+- at least two blocks; if FluidModes reports "SPOD block size and overlap must produce
+  at least two blocks.", the record is too short for the chosen block size: use a longer
+  record, a smaller `--block-size`, or a larger `--overlap`;
 - at most $\min(n_\mathrm{blocks}, n_\mathrm{dof})$ saved modes.
+
+SPOD also needs at least two degrees of freedom. FluidModes does not check this: for a
+table with a single data column, PySPOD stops with an error message from NumPy that does
+not name the cause.
 
 
 ## Reading the results
@@ -280,11 +290,34 @@ the `.npy` files hold the full precision.
   `mode_2` of `eigenvalues.csv`) means that a single structure carries most of the
   energy there, as at the peaks of the first example and around the peak of the jet.
 
-Two physical frequencies less than a few $\Delta f$ apart cannot be clearly separated;
-increase `--block-size` for finer resolution. A ragged spectrum that changes noticeably
-when a different part of the record is analyzed needs more blocks: a longer record, a
-smaller block size, or more overlap. A smaller block size coarsens the frequency
-resolution, so the two goals compete.
+FluidModes plots only mode 1. To see the gap between the modes, plot the first few
+against frequency:
+
+```python
+import matplotlib.pyplot as plt
+import numpy as np
+
+table = np.loadtxt("spod_output/eigenvalues.csv", delimiter=",", skiprows=1, ndmin=2)
+frequencies = table[:, 0]
+eigenvalues = table[:, 1:]                            # column k - 1 is mode k
+
+figure, axis = plt.subplots()
+for k, column in enumerate(eigenvalues[:, :3].T, start=1):   # modes 1 to 3
+    axis.semilogy(frequencies, column, label=f"mode {k}")
+axis.set_xlabel("Frequency")
+axis.set_ylabel("SPOD eigenvalue")
+axis.legend()
+figure.savefig("spod_modes.png", dpi=150)
+```
+
+For the turbulent jet, it gives the figure below. Around the peak, mode 1 lies about
+ten times above mode 2: one structure dominates. Towards high frequencies, the modes
+come closer together, and several structures share the energy.
+
+![SPOD eigenvalues of modes 1 to 3 of the turbulent jet](figures/spod/jet_spod_modes.png)
+
+If two peaks merge, or the spectrum is ragged and changes noticeably when a different
+part of the record is analyzed, revisit [Choosing the block size](#choosing-the-block-size).
 
 ### Modes
 
@@ -294,42 +327,44 @@ imaginary parts shown in a mode plot, one above the other for images wider than 
 otherwise side by side, are two snapshots of the oscillating structure a quarter of a
 period apart, and another run may show them shifted, swapped, or with opposite signs.
 
-**Zero-energy modes.** If the data contain fewer independent structures at a frequency
-than the number of saved modes, the extra modes carry no energy and have no defined
-shape. FluidModes recognizes them by an eigenvalue at the level of rounding errors,
+**Modes without energy.** If the data contain fewer independent structures at a
+frequency than the number of saved modes, the extra modes carry no energy and have no
+defined shape. FluidModes stores them as NaN (not a number) in `modes.npy`, reports how
+often this happens, and refuses to plot them; [Zero-energy modes](#zero-energy-modes)
+gives the exact rule. This typically happens only in noise-free synthetic data.
 
-```math
-\lambda_k \le \max(n_\mathrm{dof}, n_\mathrm{blocks})\,\varepsilon\,\lambda_1 ,
-```
-
-where $\varepsilon \approx 2.2 \times 10^{-16}$ is the machine precision and $\lambda_1$
-is the mode-1 eigenvalue at the same frequency, or by a mode that PySPOD returns with
-values that are not finite. It stores such modes as NaN (not a number) in `modes.npy`,
-reports for each mode at how many frequencies this happens, and refuses to plot them;
-their eigenvalues are kept as computed. In measured or simulated turbulence, noise and
-broadband content normally give every mode some energy; zero-energy modes typically
-arise in noise-free synthetic data.
-
-Loading the results in Python:
+To work with a mode in Python, select the row of its frequency in `modes.npy`:
 
 ```python
 import numpy as np
 
 table = np.loadtxt("spod_output/eigenvalues.csv", delimiter=",", skiprows=1, ndmin=2)
 frequencies = table[:, 0]
-eigenvalues = np.load("spod_output/eigenvalues.npy")   # one row per frequency
-modes = np.load("spod_output/modes.npy")               # [frequency, degree of freedom, mode]
+modes = np.load("spod_output/modes.npy")       # [frequency, degree of freedom, mode]
 
-leading = eigenvalues[:, 0]                            # mode-1 energy at each frequency
+i = np.argmin(np.abs(frequencies - 1.0))       # row of the frequency nearest to 1
+mode = modes[i, :, 0]                          # mode 1 there: one complex value per degree of freedom
+print(f"f = {frequencies[i]:.4g}, eigenvalue of mode 1 = {table[i, 1]:.4g}")
 ```
 
 
-## Eigenvalue scaling (reference)
+## Good to know
 
-*This section is for comparing FluidModes' eigenvalues with other programs or
-publications; you do not need it to read FluidModes' own results.* SPOD eigenvalues can
-be normalized in different ways, so values from different programs are not directly
-comparable. FluidModes reports them as computed by PySPOD:
+- **Mean subtraction:** SPOD subtracts the temporal mean by default. Without it
+  (`--no-subtract-mean`), the mean field adds a large contribution at and, through the
+  window, near zero frequency.
+
+
+## Details for reference
+
+*You do not need this section to read FluidModes' own results. It is for comparing them
+with other programs or publications, and it gives the exact rules behind some of
+FluidModes' checks.*
+
+### Eigenvalue scaling
+
+SPOD eigenvalues can be normalized in different ways, so values from different programs
+are not directly comparable. FluidModes reports them as computed by PySPOD:
 
 - **Units:** the eigenvalues have the units of the squared input data, for example
   m²/s² for velocities.
@@ -404,6 +439,22 @@ time-averaged fluctuation energy.
 \lambda_\mathrm{PSD} = \lambda\,\Delta t\,\frac{\left(\sum_j w_j\right)^2}{\sum_j w_j^2} = \frac{\lambda}{c\,\Delta f} .
 ```
 
+### Zero-energy modes
+
+FluidModes treats a saved mode as a mode without energy if its eigenvalue lies at the
+level of rounding errors,
+
+```math
+\lambda_k \le \max(n_\mathrm{dof}, n_\mathrm{blocks})\,\varepsilon\,\lambda_1 ,
+```
+
+where $\varepsilon \approx 2.2 \times 10^{-16}$ is the machine precision and $\lambda_1$
+is the mode-1 eigenvalue at the same frequency, or if PySPOD returns the mode with values
+that are not finite. Such modes are stored as NaN in `modes.npy`, and FluidModes reports
+for each mode at how many frequencies this happens; their eigenvalues are kept as
+computed. In measured or simulated turbulence, noise and broadband content normally give
+every mode some energy.
+
 ### Odd block sizes
 
 PySPOD 2.0 never doubles the eigenvalues at the highest resolved frequency. For an even
@@ -412,20 +463,13 @@ block size, it lies below the Nyquist frequency and does have a negative counter
 its eigenvalues would be about half their correctly scaled value. FluidModes therefore
 rejects odd block sizes.
 
+### Rounding of the overlap
 
-## Good to know
-
-- **Mean subtraction:** SPOD subtracts the temporal mean by default. Without it
-  (`--no-subtract-mean`), the mean field adds a large contribution at and, through the
-  window, near zero frequency.
-- **Rounding of the overlap:** FluidModes computes $n_\mathrm{overlap}$ exactly as PySPOD
-  does, with floating-point arithmetic. For some settings this rounds up to one more
-  shared snapshot than the formula above gives by hand; for example, $N_b = 20$ with
-  overlap 0.55 shares 12 snapshots, not 11. FluidModes reports the resulting number of
-  blocks.
-- **All columns count equally:** FluidModes neither rescales variables nor weights grid
-  points by area or volume; see
-  [Different variables, non-uniform grids, and masks](6_preparing-your-data.md#different-variables-non-uniform-grids-and-masks).
+FluidModes computes $n_\mathrm{overlap}$ exactly as PySPOD does, with floating-point
+arithmetic. For some settings this rounds up to one more shared snapshot than the
+formula of [Blocks, overlap, and frequencies](#blocks-overlap-and-frequencies) gives by
+hand; for example, $N_b = 20$ with overlap 0.55 shares 12 snapshots, not 11.
+FluidModes reports the resulting number of blocks.
 
 
 ## Further reading

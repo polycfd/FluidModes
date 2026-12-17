@@ -2,9 +2,9 @@
 
 Pages 3 to 5 explained how to read the results of each method, and page 6 how to
 prepare your own data. This last page puts it together: which method to use for what,
-a step-by-step way to analyze your own data, and how to check that a result describes
-the flow and not the noise. The guidance here is common practice; none of it replaces
-physical judgement about your flow.
+a step-by-step way to analyze your own data, how to check that a result describes the
+flow and not the noise, and a worked example on measured data. The guidance here is
+common practice; none of it replaces physical judgement about your flow.
 
 
 ## Which method for what?
@@ -62,27 +62,9 @@ POD needs no settings and shows the structure of the data at a glance
 - How many modes carry most of the energy? A few, or many?
 - Do the modes come in pairs of nearly equal energy? Then they describe travelling
   structures ([page 2](2_basics.md#travelling-and-standing-waves)).
-- Are the coefficients periodic? Then you can read their frequency directly, as below.
-
-The frequency of a POD coefficient follows from its Fourier transform, which splits the
-coefficient into oscillations at the frequencies $0, 1/T, 2/T, \dots$ for a record of
-length $T$. This snippet prints the strongest of them for mode 1:
-
-```python
-import numpy as np
-
-table = np.loadtxt("pod_output/coefficients.csv", delimiter=",", skiprows=1, ndmin=2)
-time, a1 = table[:, 0], table[:, 1]            # time and coefficient of mode 1
-dt = time[1] - time[0]                         # the snapshots are evenly spaced
-power = np.abs(np.fft.rfft(a1)) ** 2           # how strongly each frequency is present
-frequencies = np.fft.rfftfreq(a1.size, dt)     # 0, 1/T, 2/T, ... for a record of length T
-strongest = np.argmax(power[1:]) + 1           # skip frequency 0, the mean of a1
-print(f"mode 1 oscillates mainly at {frequencies[strongest]:.4g}, "
-      f"resolution {frequencies[1]:.3g}")
-```
-
-For the first example, it gives 1 Hz, with a resolution of 0.05 Hz; for the cylinder
-wake, 0.1656, with a resolution of 0.033.
+- Are the coefficients periodic? Then read their frequency as shown in
+  [The frequency of a coefficient](3_pod.md#the-frequency-of-a-coefficient): for the
+  cylinder wake, 0.1656.
 
 ### 4. Find the frequencies with DMD or SPOD
 
@@ -92,12 +74,20 @@ wake, 0.1656, with a resolution of 0.033.
   for the mean. Avoid DMD without `--rank`, which produces spurious modes, and
   `--subtract-mean` without `--rank`, which only returns the frequencies of the record
   length ([Mean subtraction](4_dmd.md#mean-subtraction)).
-- **A turbulent or noisy, statistically stationary flow:** use [SPOD](5_spod.md), with
-  the block size chosen as in [Choosing the block size](5_spod.md#choosing-the-block-size).
+- **Measured or noisy data with a few dominant oscillations,** for example a laminar
+  wake measured with PIV: DMD and SPOD both find the frequencies, as the
+  [worked example](#a-worked-example-measured-vortex-shedding) below shows. For DMD,
+  follow the procedure for noisy data in [Choosing the rank](4_dmd.md#choosing-the-rank)
+  and trust only what stays the same when the rank changes.
+- **A turbulent, statistically stationary flow,** with energy spread over many
+  frequencies: use [SPOD](5_spod.md), with the block size chosen as in
+  [Choosing the block size](5_spod.md#choosing-the-block-size). DMD fits one model to
+  the whole record, and its modes can then be sensitive to the noise.
 
 Keep in mind that POD and SPOD subtract the mean by default and DMD does not, and that
 DMD does not find standing oscillations ([page 4](4_dmd.md#good-to-know)): if a
-frequency that you expect is missing, look at the POD coefficients or an SPOD spectrum.
+frequency that you expect is missing, look at the
+[POD coefficients](3_pod.md#the-frequency-of-a-coefficient) or an SPOD spectrum.
 
 ### 5. Cross-check
 
@@ -111,7 +101,7 @@ A result is more trustworthy when independent views agree:
   sense, rather than showing small-scale scatter?
 - **Comparisons with other programs or publications:** SPOD eigenvalues are normalized
   differently in different programs; convert them as described in
-  [Eigenvalue scaling](5_spod.md#eigenvalue-scaling-reference) before you compare.
+  [Eigenvalue scaling](5_spod.md#eigenvalue-scaling) before you compare.
 
 ### 6. Test the robustness
 
@@ -124,22 +114,68 @@ Frequencies, growth rates, and mode shapes that change noticeably are not reliab
 record longer, sample faster, or reduce the noise.
 
 
+## A worked example: measured vortex shedding
+
+The [PIV example](../examples/experimental_cylinder_piv/) holds velocity fields measured
+behind a cylinder in a water channel: noisy data with one dominant oscillation, close to
+what you may record yourself. In the example's folder, after `python prepare_data.py`,
+these commands run the three methods:
+
+```bash
+fluidmodes pod data/piv.csv --output piv_pod
+fluidmodes dmd data/piv.csv --rank 12 --output piv_dmd
+fluidmodes spod data/piv.csv --block-size 128 --output piv_spod
+```
+
+The six steps above then give:
+
+1. **Sampling:** 20 snapshots per second, so the Nyquist frequency is 10 Hz. The vortex
+   shedding, at about 0.9 Hz, gets about 22 snapshots per period, and the 2000
+   snapshots, 100 seconds, cover about 90 periods.
+2. **Preparation:** each row holds the `u` and `v` values of a uniform grid of 135 × 80
+   points ([page 6](6_preparing-your-data.md#turning-modes-back-into-fields) plots them
+   as fields). Both have the same units, so they need no scaling. The cylinder and its
+   shadow, where the laser does not light the flow, are zero in every snapshot and do not
+   affect the results.
+3. **POD:** modes 1 and 2 form a pair with 64.2 % of the energy: the vortex street.
+   After them, the energy fraction drops by a factor of 8 and then decreases smoothly
+   over all remaining modes, without levelling off: the measurement noise is spread over
+   all of them. The coefficient of mode 1 oscillates at 0.89 Hz, with a resolution of
+   0.01 Hz.
+4. **DMD and SPOD:** following the procedure for noisy data, DMD gives the shedding at
+   0.88 to 0.90 Hz for the ranks 4, 6, …, 16 ([page 4](4_dmd.md#choosing-the-rank)), at
+   rank 12 at 0.8975 Hz; its growth rates change with the rank and are not reliable. For
+   SPOD, the recipe of [page 5](5_spod.md#choosing-the-block-size) suggests about 30
+   blocks, $N_b \approx 2000/15 \approx 133$. A block size of 128 gives 30 blocks and
+   $\Delta f = 1/(128 \times 0.05\,\mathrm{s}) \approx 0.16$ Hz. The spectrum peaks at
+   0.94 Hz, and its neighbour at 0.78 Hz reaches 62 % of the peak: the shedding
+   frequency lies between the two. At the peak, mode 1 carries 35 times the energy of
+   mode 2: a single structure, the vortex street.
+5. **Cross-check:** the POD coefficient (0.89 Hz), DMD (0.88 to 0.90 Hz), and SPOD
+   (between 0.78 and 0.94 Hz) agree, each within its resolution.
+6. **Robustness:** analyzed separately, the two halves of the record give 0.90 and
+   0.88 Hz from the POD coefficient (resolution 0.02 Hz), 0.889 and 0.899 Hz from DMD at
+   rank 12, and the SPOD peak at 0.94 Hz in both: the frequency is reliable. The share of
+   POD modes 1 and 2 in the energy, however, is 71 % in the first half and 57 % in the
+   second: it depends on the part of the record analyzed and is less reliable than the
+   frequency.
+
+For noisy data with one dominant oscillation, all three methods thus find its
+frequency; growth rates, weaker modes, and exact energy shares need more care.
+
+
 ## What the methods need
 
-FluidModes refuses to run without the following. They are the minimum for the
+Without the following, the analysis stops with an error. They are the minimum for the
 computation; meaningful results need considerably more data (step 1).
 
 - **All methods:** data that vary. With mean subtraction, at least one degree of freedom
   must change in time; without it, at least one value must be non-zero.
 - **POD:** at least one snapshot; with mean subtraction (the default), at least two.
 - **DMD:** at least two snapshots, evenly spaced in time.
-- **SPOD:** at least two degrees of freedom; evenly spaced snapshots; an even block size
-  $N_b$ with $4 \le N_b \le n_t$; an overlap that leaves at least one new snapshot per
-  block; a block size and overlap that give at least two blocks; and at most
-  $\min(n_\mathrm{blocks}, n_\mathrm{dof})$ saved modes. If FluidModes reports "SPOD
-  block size and overlap must produce at least two blocks.", the record is too short for
-  the chosen block size: use a longer record, a smaller `--block-size`, or a larger
-  `--overlap`.
+- **SPOD:** evenly spaced snapshots, at least two degrees of freedom, and a block size
+  and overlap that fit the record; [Running SPOD](5_spod.md#running-spod) lists the exact
+  conditions and what to do if one is not met.
 
 
 ## Further reading

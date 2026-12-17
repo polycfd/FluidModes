@@ -33,17 +33,23 @@ waves and practically no mean, so four modes describe it.
 complex factor $\lambda$, its **eigenvalue**: its size is multiplied by $\lvert\lambda\rvert$,
 and it advances in its cycle by the angle of $\lambda$. With 16 snapshots per second,
 wave 1 advances by $360° \times 1\,\mathrm{Hz} / 16 = 22.5°$ per snapshot, and wave 2 by
-$56.25°$. Its eigenvalue sizes are 0.9999 and 0.9995: almost exactly 1, so the waves
+$56.25°$. Their eigenvalue sizes are 0.9999 and 0.9995: almost exactly 1, so the waves
 neither grow nor decay. The plot `example_dmd/figures/dmd_eigenvalues.png` of page 1
 shows these four eigenvalues as points on the unit circle, at $\pm 22.5°$ and
 $\pm 56.3°$.
 
 **Each mode has an amplitude.** The columns `amplitude_magnitude`, `amplitude_real`, and
-`amplitude_imag` of `eigenvalues.csv` give the **amplitude** $b_k$ of each mode: how
-strongly it is present in the first snapshot. The modes here have unit length, and the
+`amplitude_imag` of `eigenvalues.csv` give the **amplitude** $b_k$ of each mode, a
+complex number whose size says how strongly the mode is present in the first snapshot.
+(This is DMD's own quantity, not the amplitude $A$ of an oscillation on page 2; and the
+label *Mode amplitude* in the mode plots refers to the values of a mode.) The modes here
+have unit length, and the
 amplitudes are 4.0 for wave 1 and 2.0 for wave 2, in the ratio of the wave amplitudes,
-$1 : 0.5$. (Each of the two modes of a pair carries half of its wave, and a wave of
-amplitude $A$ has the size $A\sqrt{64} = 8A$ over the 64 probes, so half of it is $4A$.)
+$1 : 0.5$. (Each of the two modes of a pair carries one of the two complex parts of its
+wave, as in $\cos\alpha = \tfrac{1}{2}e^{i\alpha} + \tfrac{1}{2}e^{-i\alpha}$ on
+[page 2](2_basics.md#oscillations-as-complex-numbers). For a wave of amplitude $A$, such
+a part has the size $A/2$ at every probe, and so $\tfrac{A}{2}\sqrt{64} = 4A$ over the
+64 probes.)
 
 
 ## A real flow: the wake behind a cylinder
@@ -64,7 +70,10 @@ axis. Each pair is one real oscillation, and its frequency follows from the angl
 eigenvalue: the pair closest to $\lambda = 1$ is the vortex shedding at $f = 0.1654$ (in
 the simulation's time units), and the other pairs are its harmonics, the multiples
 $2f, 3f, \dots, 10f$. So 21 modes are one for the mean and two for each of the 10
-oscillations.
+oscillations. The simulation measures lengths in cylinder diameters $D$ and velocities
+in units of the flow speed $U$, so this frequency is the Strouhal number $fD/U$
+([page 2](2_basics.md#sampling)), and 0.165 agrees with measurements of vortex shedding
+behind a cylinder at this Reynolds number.
 
 The **shedding mode**, mode 10 in the example's run, is complex. As in the POD figures
 of [page 3](3_pod.md#a-real-flow-the-wake-behind-a-cylinder), the flow goes from left to
@@ -167,9 +176,11 @@ $f = 1/(2\Delta t)$: the mode changes sign at every time step.
 
 *You do not need this section to use FluidModes.* The matrix $M$ has
 $n_\mathrm{dof} \times n_\mathrm{dof}$ entries, far too many to compute for large
-snapshots. DMD therefore describes the data by its $r$ leading POD modes (without mean
-subtraction), builds a small $r \times r$ version of $M$ for them, and takes its
-eigenvalues and eigenvectors. FluidModes uses the *exact DMD* algorithm ([Tu et al. 2014](https://doi.org/10.3934/jcd.2014.1.391))
+snapshots. DMD therefore describes the data by their $r$ leading POD modes, builds a
+small $r \times r$ version of $M$ for them, and takes its eigenvalues and eigenvectors.
+These POD modes are computed from the snapshots as DMD receives them, without a further
+mean subtraction: from the full snapshots by default, or from the fluctuations with
+`--subtract-mean`. FluidModes uses the *exact DMD* algorithm ([Tu et al. 2014](https://doi.org/10.3934/jcd.2014.1.391))
 as implemented in [PyDMD](https://pydmd.github.io/PyDMD/):
 
 1. The snapshots are split into $X_1$ (snapshots $0$ to $n_t - 2$) and $X_2$ (snapshots
@@ -202,13 +213,13 @@ least two snapshots, evenly spaced in time and in their correct order. The optio
 
 | Option | Effect |
 |--------|--------|
-| `--rank R` | Use the `R` leading POD modes of the data to fit the model, giving `R` DMD modes (between 1 and $\min(n_\mathrm{dof}, n_t - 1)$). Without it, all are used. |
+| `--rank R` | Use the `R` leading POD modes of the data to fit the model, giving `R` DMD modes (between 1 and $\min(n_\mathrm{dof}, n_t - 1)$). Without it, all are used. `fluidmodes dmd --help` calls `R` the *SVD truncation rank* (step 2 of [the algorithm](#how-fluidmodes-computes-the-modes-optional)). |
 | `--subtract-mean` | Model the fluctuations about the temporal mean instead of the full snapshots; read [Mean subtraction](#mean-subtraction) first. |
 | `--plot-modes 1 2 …` | Plot the real and imaginary parts of the listed modes. |
 | `--dt DT` | Time step between frames; required for PNG input. |
 | `--grid-shape NY NX` | For a table with one field per row: the grid size, so that modes are plotted as images (see [Preparing your data](6_preparing-your-data.md#writing-the-table)). |
 | `--output DIR` | Output directory, which must not exist yet (default: `dmd_output`). |
-| `--figures DIR` | Directory for the plots (default: `figures/` in the output directory). It may already exist, so that several runs can share it; a run stops before the analysis if one of its plots is already there. |
+| `--figures DIR` | Directory for the plots (default: `figures/` in the output directory), as for [POD](3_pod.md#running-pod). |
 | `--digits D` | Significant digits of the results in `eigenvalues.csv`, from 1 to 17 (default: 8). |
 
 For example, for a sequence of PNG images with 5 modes, plotting two of them:
@@ -232,6 +243,17 @@ starting point:
    modes that matter should change little, and the additional modes should look like
    noise. With `--rank 6`, the first example gives the same two waves, plus a pair at
    6.26 Hz that decays within a fraction of a second (growth rate −52 per second): noise.
+
+**Noisy data.** In measured data, the POD spectrum often falls smoothly, without a clear
+drop, and step 2 sets no useful limit. Then rely on step 3: start with the count of step
+1, increase the rank by 2 at a time, and trust only what stays the same. In the
+[PIV example](../examples/experimental_cylinder_piv/), measured vortex shedding behind a
+cylinder, the strongest oscillating pair (listed first by the snippet under
+[Which modes are meaningful?](#which-modes-are-meaningful), after the mean) lies between
+0.88 and 0.90 Hz for each of the ranks 4, 6, …, 16: this frequency is reliable. Its
+growth rate, however, changes between −0.004 and −0.06 per second, and from rank 6 on, a
+second pair appears between 0.85 and 0.87 Hz, which moves with the rank: these details
+are not reliable.
 
 Without `--rank`, DMD returns $\min(n_\mathrm{dof}, n_t - 1)$ modes and fits the model
 to every direction of the data, also to those that hold only noise or, in clean data
@@ -299,7 +321,7 @@ approximation = np.load("dmd_output/reconstruction.npy").real   # n_dof rows, n_
 ### The eigenvalue plot
 
 - **On the unit circle:** the mode neither grows nor decays. For a flow in a
-  statistically steady or periodic state, the physically relevant modes are expected
+  statistically stationary or periodic state, the physically relevant modes are expected
   close to the circle.
 - **Inside the circle:** the mode decays. Modes far inside decay within a few time steps;
   they can be physical transients, but also noise.
@@ -326,7 +348,7 @@ FluidModes numbers the modes in the order in which the eigenvalue solver returns
 mode 1 is *not necessarily* the most important mode, and on another computer the same
 mode may have another number. Useful indicators, none of them conclusive on its own, are:
 
-1. **Small growth rate:** for a statistically steady or periodic flow, the eigenvalue
+1. **Small growth rate:** for a statistically stationary or periodic flow, the eigenvalue
    lies close to the unit circle.
 2. **Large contribution:** the mode's size times its strength, averaged over the
    record, is large compared with that of other modes. The amplitude $b_k$ alone is not
@@ -378,10 +400,9 @@ and 1.9, far ahead of the noise modes, whose contributions are 0.06 or less.
   sign at every step, not oscillate. Travelling structures, such as the waves of the
   first example or a vortex street, involve at least two patterns
   ([page 2](2_basics.md#travelling-and-standing-waves)) and are found. If a frequency you
-  expect is missing, check the POD coefficients or an SPOD spectrum.
-- **All columns count equally.** FluidModes neither rescales variables nor weights grid
-  points by area or volume; see
-  [Different variables, non-uniform grids, and masks](6_preparing-your-data.md#different-variables-non-uniform-grids-and-masks).
+  expect is missing, check the [POD coefficients](3_pod.md#the-frequency-of-a-coefficient)
+  or an SPOD spectrum.
+- **All columns count equally,** as for POD ([page 3](3_pod.md#good-to-know)).
 
 
 ## Further reading
