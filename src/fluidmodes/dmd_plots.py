@@ -37,7 +37,7 @@ def plot_spatial_mode(result: DMDResult, mode_number: int, path: str | Path) -> 
         else:
             axis.plot(np.arange(values.size), values)
             axis.set_xlabel("Degree-of-freedom index")
-            axis.set_ylabel("Mode amplitude")
+            axis.set_ylabel("Mode value")
         axis.set_title(f"DMD mode {mode_number}: {part} part")
     figure.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(figure)

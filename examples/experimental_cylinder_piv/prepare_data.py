@@ -8,7 +8,7 @@ from scipy.io import loadmat
 HERE = Path(__file__).resolve().parent
 MAT_PATH = HERE / "data" / "cylinder_vel.mat"
 CSV_PATH = HERE / "data" / "piv.csv"
-N_SNAPSHOTS = 2000  # the first 2000 of the 8000 snapshots, as analyzed by Tu et al. (2014)
+N_SNAPSHOTS = 2000  # the first 2000 of the 8000 snapshots; Tu et al. (2014) also analyze 2000
 TIME_STEP = 0.05  # seconds: the PIV data were acquired at 20 Hz
 
 

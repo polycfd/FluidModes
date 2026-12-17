@@ -49,7 +49,7 @@ def plot_spatial_mode(
         else:
             axis.plot(np.arange(values.size), values)
             axis.set_xlabel("Degree-of-freedom index")
-            axis.set_ylabel("Mode amplitude")
+            axis.set_ylabel("Mode value")
         axis.set_title(f"SPOD mode {mode_number}, {part} part\nf = {selected_frequency:.6g}")
     figure.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(figure)
