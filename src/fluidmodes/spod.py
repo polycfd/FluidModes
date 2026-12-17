@@ -147,9 +147,12 @@ def compute_spod(
         eigenvalues = np.asarray(model.eigs, dtype=float)
         saved_modes = np.empty((frequencies.size, data.X.shape[0], int(modes)), dtype=complex)
         for frequency_index in range(frequencies.size):
-            backend_modes = np.asarray(model.get_modes_at_freq(frequency_index), dtype=complex)
-            # Flatten spatial dimensions back to FluidModes' DOF row ordering.
-            saved_modes[frequency_index] = backend_modes.reshape(data.X.shape[0], int(modes))
+            # PySPOD returns a memory map of a file in the temporary directory. Copy it without
+            # keeping a reference: Windows cannot remove the directory while a file is mapped.
+            # The reshape flattens the spatial dimensions back to FluidModes' DOF row ordering.
+            saved_modes[frequency_index] = np.reshape(
+                model.get_modes_at_freq(frequency_index), (data.X.shape[0], int(modes))
+            )
 
     # PySPOD returns NaN or round-off noise for modes without energy; mark all of them NaN. PySPOD
     # forms the n_blocks x n_blocks SPOD matrix from inner products of length n_dof, so eigenvalues
