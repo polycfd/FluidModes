@@ -17,6 +17,7 @@ matplotlib.use("Agg")
 from fluidmodes import __version__
 from fluidmodes.dmd import DMDResult, compute_dmd
 from fluidmodes.images import read_png_sequence
+from fluidmodes.npz import read_npz
 from fluidmodes.pod import PODResult, compute_pod
 from fluidmodes.snapshots import SnapshotData
 from fluidmodes.spod import SPODResult, compute_spod, nearest_frequency_index
@@ -44,7 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     subparsers = parser.add_subparsers(dest="command", required=True)
     pod_parser = subparsers.add_parser("pod", help="Run POD analysis.")
-    pod_parser.add_argument("inputs", nargs="+", type=Path, help="One CSV/TXT file or PNG frames.")
+    pod_parser.add_argument("inputs", nargs="+", type=Path, help="One CSV/TXT/NPZ file or PNG frames.")
     pod_parser.add_argument("--rank", type=int, help="Number of POD modes to retain.")
     pod_parser.add_argument("--dt", type=float, help="Frame time step, required for PNG input.")
     pod_parser.add_argument(
@@ -53,8 +54,9 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         metavar=("NY", "NX"),
         help=(
-            "Grid size of the fields in a CSV/TXT table: NY rows of NX points, written row by "
-            "row. Modes are then plotted as images, with row 0 at the top."
+            "Grid size of the fields in a CSV/TXT table or an NPZ file: NY rows of NX points, "
+            "written row by row. Modes are then plotted as images, with row 0 at the top. NPZ "
+            "snapshots of shape (n_t, NY, NX) carry their grid."
         ),
     )
     mean_group = pod_parser.add_mutually_exclusive_group()
@@ -93,7 +95,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     dmd_parser = subparsers.add_parser("dmd", help="Run standard exact DMD analysis.")
-    dmd_parser.add_argument("inputs", nargs="+", type=Path, help="One CSV/TXT file or PNG frames.")
+    dmd_parser.add_argument("inputs", nargs="+", type=Path, help="One CSV/TXT/NPZ file or PNG frames.")
     dmd_parser.add_argument("--rank", type=int, help="SVD truncation rank for exact DMD.")
     dmd_parser.add_argument("--dt", type=float, help="Frame time step, required for PNG input.")
     dmd_parser.add_argument(
@@ -102,8 +104,9 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         metavar=("NY", "NX"),
         help=(
-            "Grid size of the fields in a CSV/TXT table: NY rows of NX points, written row by "
-            "row. Modes are then plotted as images, with row 0 at the top."
+            "Grid size of the fields in a CSV/TXT table or an NPZ file: NY rows of NX points, "
+            "written row by row. Modes are then plotted as images, with row 0 at the top. NPZ "
+            "snapshots of shape (n_t, NY, NX) carry their grid."
         ),
     )
     dmd_parser.add_argument(
@@ -127,7 +130,7 @@ def build_parser() -> argparse.ArgumentParser:
     dmd_parser.set_defaults(handler=_run_dmd, plot_paths=_dmd_plot_paths)
 
     spod_parser = subparsers.add_parser("spod", help="Run standard batch SPOD analysis.")
-    spod_parser.add_argument("inputs", nargs="+", type=Path, help="One CSV/TXT file or PNG frames.")
+    spod_parser.add_argument("inputs", nargs="+", type=Path, help="One CSV/TXT/NPZ file or PNG frames.")
     spod_parser.add_argument(
         "--block-size", required=True, type=int, help="Snapshots per SPOD block (even, at least 4)."
     )
@@ -147,8 +150,9 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         metavar=("NY", "NX"),
         help=(
-            "Grid size of the fields in a CSV/TXT table: NY rows of NX points, written row by "
-            "row. Modes are then plotted as images, with row 0 at the top."
+            "Grid size of the fields in a CSV/TXT table or an NPZ file: NY rows of NX points, "
+            "written row by row. Modes are then plotted as images, with row 0 at the top. NPZ "
+            "snapshots of shape (n_t, NY, NX) carry their grid."
         ),
     )
     spod_parser.add_argument(
@@ -333,36 +337,62 @@ def _read_input(args: argparse.Namespace, parser: argparse.ArgumentParser, analy
                 parser.error(f"{analysis_name} CSV input requires exactly one file.")
             if args.dt is not None:
                 parser.error("--dt is only valid for PNG input.")
-            return _with_grid_shape(read_csv(args.inputs[0]), args.grid_shape, parser)
+            return _with_grid_shape(
+                read_csv(args.inputs[0]), args.grid_shape, parser, "the table has {} data columns"
+            )
         if suffixes == {".txt"}:
             if len(args.inputs) != 1:
                 parser.error(f"{analysis_name} TXT input requires exactly one file.")
             if args.dt is not None:
                 parser.error("--dt is only valid for PNG input.")
-            return _with_grid_shape(read_txt(args.inputs[0]), args.grid_shape, parser)
+            return _with_grid_shape(
+                read_txt(args.inputs[0]), args.grid_shape, parser, "the table has {} data columns"
+            )
+        if suffixes == {".npz"}:
+            if len(args.inputs) != 1:
+                parser.error(f"{analysis_name} NPZ input requires exactly one file.")
+            if args.dt is not None:
+                parser.error("--dt is only valid for PNG input.")
+            return _with_grid_shape(
+                read_npz(args.inputs[0]), args.grid_shape, parser, "each NPZ snapshot has {} values"
+            )
         if suffixes == {".png"}:
             if args.dt is None:
                 parser.error(f"PNG {analysis_name} input requires --dt.")
             if args.grid_shape is not None:
-                parser.error("--grid-shape is only valid for CSV/TXT input; PNG frames carry their own size.")
+                parser.error("--grid-shape is only valid for CSV/TXT/NPZ input; PNG frames carry their own size.")
             return read_png_sequence(args.inputs, dt=args.dt)
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    parser.error(f"{analysis_name} input must be one CSV/TXT file or only PNG frames.")
+    parser.error(f"{analysis_name} input must be one CSV/TXT/NPZ file or only PNG frames.")
 
 
 def _with_grid_shape(
-    data: SnapshotData, grid_shape: list[int] | None, parser: argparse.ArgumentParser
+    data: SnapshotData, grid_shape: list[int] | None, parser: argparse.ArgumentParser, size_text: str
 ) -> SnapshotData:
-    """Attach the grid size given with --grid-shape to table data, so that modes are plotted as images."""
+    """Attach the grid size given with --grid-shape, so that modes are plotted as images.
+
+    Tables and NPZ snapshots of shape (n_t, n_dof) have no grid of their own. NPZ fields of shape
+    (n_t, NY, NX) carry theirs, which --grid-shape may only repeat. NPZ fields with more axes may
+    be drawn on any grid with the same number of points, for example two velocity components
+    stacked as (2, NY, NX) on the grid 2·NY NX, one above the other. ``size_text`` describes the
+    number of values per snapshot, inserted at ``{}``.
+    """
     if grid_shape is None:
         return data
     n_y, n_x = grid_shape
-    n_columns = data.X.shape[0]
-    if n_y * n_x != n_columns:
+    if data.spatial_shape is not None and len(data.spatial_shape) == 2:
+        if (n_y, n_x) != data.spatial_shape:
+            file_y, file_x = data.spatial_shape
+            parser.error(
+                f"--grid-shape {n_y} {n_x} does not match the {file_y} x {file_x} fields of the NPZ "
+                "file, which carries its own grid; omit --grid-shape."
+            )
+        return data
+    n_values = data.X.shape[0]
+    if n_y * n_x != n_values:
         parser.error(
-            f"--grid-shape {n_y} {n_x} gives {n_y * n_x} grid points, but the table has "
-            f"{n_columns} data columns."
+            f"--grid-shape {n_y} {n_x} gives {n_y * n_x} grid points, but {size_text.format(n_values)}."
         )
     return dataclasses.replace(data, spatial_shape=(n_y, n_x))
 

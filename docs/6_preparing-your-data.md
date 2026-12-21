@@ -1,14 +1,15 @@
 # 6. Preparing your data
 
 Pages 1 to 5 used data that were ready for FluidModes. This page shows how to bring your
-own data into that form. FluidModes reads either **one table** (a CSV or TXT file) or
-**a sequence of PNG images**. Before you record or export data, check
-[how fast and how long to record](2_basics.md#sampling) on page 2: no preparation can
-repair snapshots that are too far apart or a record that is too short.
+own data into that form. FluidModes reads **one table** (a CSV or TXT file), **one NumPy
+file** (an NPZ file), or **a sequence of PNG images**. Before you record or export data,
+check [how fast and how long to record](2_basics.md#sampling) on page 2: no preparation
+can repair snapshots that are too far apart or a record that is too short.
 
 | You have … | Read |
 |------------|------|
 | Time series from probes or sensors | [Tables](#tables-csv-and-txt) |
+| Data in NumPy arrays, or large data sets | [NumPy files](#numpy-files-npz) |
 | Fields on a grid: simulation output, PIV (particle image velocimetry) vector fields | [Fields on a grid](#fields-on-a-grid) |
 | A sequence of camera images | [Image sequences](#image-sequences-png) |
 | A video, for example from a high-speed camera | [Videos](#videos) |
@@ -23,8 +24,9 @@ Two consequences matter when you prepare your data:
 
 - FluidModes does not know the positions of the degrees of freedom or the distances
   between them; it treats them as a plain list. It keeps only the size of the grid, to
-  plot modes as images: the frame size for PNG input, and the size given with
-  `--grid-shape` for tables (see [Writing the table](#writing-the-table)).
+  plot modes as images: the frame size for PNG input, the shape of 2-D fields in an NPZ
+  file, and the size given with `--grid-shape` for tables and other NPZ files (see
+  [Fields on a grid](#fields-on-a-grid)).
 - It treats **all of them equally**: it does not rescale variables and does not weight
   grid points by cell area or volume. The sections below show how to account for that
   when it matters.
@@ -96,11 +98,57 @@ evenly spaced, interpolate them onto an even time grid before using DMD or SPOD.
 spacing.
 
 
+## NumPy files (NPZ)
+
+An NPZ file stores NumPy arrays in binary form; `np.savez` writes it. It is smaller than
+a table and much faster to read (see [How much data?](#how-much-data)). FluidModes reads
+an NPZ file with exactly two arrays:
+
+- `time`: the $n_t$ time values, with the same meaning as the time column of a table;
+- `snapshots`: the data, with time on the first axis. The shape `(n_t, n_dof)` holds one
+  value per degree of freedom, like the data columns of a table; the shape
+  `(n_t, ny, nx)` holds one 2-D field per snapshot (see
+  [Fields on a grid](#fields-on-a-grid)).
+
+```python
+import numpy as np
+
+# t: array of n_t time values; q: array of shape (n_t, n_dof)
+np.savez("probes.npz", time=t, snapshots=q)
+```
+
+```bash
+fluidmodes pod probes.npz --output probes_pod
+```
+
+FluidModes recognizes NPZ files by the ending `.npz`, in upper or lower case. It checks
+that:
+
+- the file holds the arrays `time` and `snapshots` and no others, so that a misspelt
+  name, such as `t` instead of `time`, is reported instead of ignored;
+- both hold real numbers: integers or floating-point numbers of any precision. Complex
+  numbers, booleans, text, and dates are rejected, and so are Python objects, which could
+  contain code; FluidModes never runs code from a file;
+- `time` is one-dimensional; `snapshots` has as many entries along its first axis as
+  `time` has values, and at least one further axis (for a single signal, use the shape
+  `(n_t, 1)`);
+- all values are finite numbers, and the time values increase strictly.
+
+FluidModes converts all values to double precision. As for tables, the time values can be
+in any unit, and DMD and SPOD need [evenly spaced snapshots](#evenly-spaced-snapshots).
+Because the file holds the times, `--dt` is not accepted. Files written with
+`np.savez_compressed` are read too, but noisy floating-point data often become only
+slightly smaller and take longer to read, so `np.savez` is usually the better choice. A
+file written with `np.save` (ending `.npy`) holds a single array without time values and
+is not accepted.
+
+
 ## Fields on a grid
 
 Simulation output and PIV measurements usually come as fields on a grid, for example an
 array of shape `(n_t, ny, nx)` with one 2-D field per snapshot. To use them with
-FluidModes, **flatten** each field into one row of the table.
+FluidModes, write the array as it is to an NPZ file, or **flatten** each field into one
+row of a table.
 
 If your fields are stored in another file format, first load them into NumPy arrays
 with a suitable Python package. For example, `scipy.io.loadmat` reads MATLAB `.mat`
@@ -111,12 +159,12 @@ scripts of the [cylinder-wake example](../examples/cylinder_wake/prepare_data.py
 [turbulent-jet example](../examples/turbulent_jet_spod/prepare_data.py) read one kind
 each.
 
-**Check the order of the axes** before you write the table: the code below expects time
-on the first axis. MATLAB data often have time on the last axis, which
+**Check the order of the axes** before you write the file: FluidModes and the code below
+expect time on the first axis. MATLAB data often have time on the last axis, which
 `np.moveaxis(u, -1, 0)` moves to the front. h5py returns MATLAB arrays with all their
 axes in reverse order, the spatial ones included; `np.transpose(u)` reverses them back
-to MATLAB's order. If time is not on the first axis, the arrays are still reshaped
-without an error, but each row of the table then mixes values from different snapshots.
+to MATLAB's order. If time is not on the first axis, the arrays may still be reshaped
+without an error, but each snapshot then mixes values from different times.
 
 ### Writing the table
 
@@ -165,8 +213,43 @@ Each row then contains `time`, the `ny × nx` values of `u`, and the `ny × nx` 
 lie on the same grid, `--grid-shape` with twice the number of rows, `2·ny nx`, shows
 each mode as one image, `u` above `v`, with a common colour scale; to plot them
 separately, see [Turning modes back into fields](#turning-modes-back-into-fields). CSV
-files are large: `np.savetxt` writes about 25 characters per value, so a table takes
-about three times as much space as the same numbers in binary form.
+files are large: `np.savetxt` writes about 25 characters per value, three times the 8
+bytes of a value in an NPZ file.
+
+### Writing an NPZ file
+
+An NPZ file holds the fields as they are. For fields of 50 rows of 80 points:
+
+```python
+import numpy as np
+
+# p: array of shape (n_t, 50, 80); t: array of n_t time values
+np.savez("pressure.npz", time=t, snapshots=p)
+```
+
+```bash
+fluidmodes pod pressure.npz --plot-modes 1 2 --output pressure_pod
+```
+
+FluidModes flattens each field in the order described above, so the results are the same
+as for a table of the same values, up to round-off. From the shape of `snapshots`, it
+knows the grid and plots the modes as images without `--grid-shape`; if you give
+`--grid-shape` anyway, it must be `50 80`. The images show row 0 at the top, as for the
+table: reverse an upward-running second axis first, with `p = np.flip(p, axis=1)`.
+
+For several variables, stack them along a new axis after time:
+
+```python
+import numpy as np
+
+# u and v: arrays of shape (n_t, ny, nx); t: array of n_t time values
+np.savez("velocity.npz", time=t, snapshots=np.stack([u, v], axis=1))  # shape (n_t, 2, ny, nx)
+```
+
+Each snapshot then holds the values of `u` followed by those of `v`, in the same order
+as the table above. FluidModes plots the modes of fields with more than two axes as
+lines; `--grid-shape` with twice the number of rows, `2·ny nx`, shows each mode as one
+image, `u` above `v`, as for the table.
 
 ### Looking at your data
 
@@ -194,18 +277,22 @@ figure.savefig("data.png", dpi=150)
 
 Look for a clear oscillation, a slow drift, sudden jumps, or regions without data. For
 two variables per row, reshape `values[0, :n]` and `values[0, n:]` with `n = ny * nx`.
+For an NPZ file, load the arrays with `data = np.load("pressure.npz")` and use
+`time = data["time"]` and `values = data["snapshots"].reshape(len(time), -1)` in the code
+above.
 
 ### Turning modes back into fields
 
-Without `--grid-shape`, FluidModes plots the modes of a table as lines over the column
-index. To work with them as fields, for example to plot the `u` and `v` parts of a mode
-separately, reshape them with the same ordering:
+Without `--grid-shape`, FluidModes plots the modes of a table, and of NPZ fields with
+more than two axes, as lines over the index of the degree of freedom. To work with them
+as fields, for example to plot the `u` and `v` parts of a mode separately, reshape them
+with the same ordering:
 
 ```python
 import matplotlib.pyplot as plt
 import numpy as np
 
-# ny, nx: the grid size, in the order used when writing the table
+# ny, nx: the grid size, in the order used when writing the file
 modes = np.load("pod_output/modes.npy")    # column k - 1 is mode k
 k = 1                                      # mode number, counting from 1
 n = ny * nx
@@ -245,10 +332,10 @@ header from 0. Both are complex; plot their real and imaginary parts, for exampl
   reference scale.
 - **Non-uniform grids:** every grid point counts equally, so finely resolved regions
   weigh more than coarse ones. For energies that account for the cell sizes, multiply
-  each column by the square root of its cell area (or volume) before writing the table:
-  the energy is a sum of squares, so each square is then weighted by the area. Divide
-  the resulting modes (POD, DMD, or SPOD) by the same factors to recover their physical
-  shapes.
+  the values at each grid point by the square root of its cell area (or volume) before
+  writing the file: the energy is a sum of squares, so each square is then weighted by
+  the area. Divide the resulting modes (POD, DMD, or SPOD) by the same factors to recover
+  their physical shapes.
 - **Masked regions:** regions without data, such as the masked area around a body in
   PIV, can be kept at a constant value. A value that does not change in time has no
   fluctuation, so after mean subtraction it does not contribute to POD or SPOD.
@@ -279,11 +366,11 @@ with $\Delta t$ given by `--dt`.
 fluidmodes pod frames/*.png --dt 0.001 --output pod_output
 ```
 
-`--dt` is only accepted for PNG input, `--grid-shape` only for tables, and tables and
-images cannot be mixed in one analysis. The mode plots of image data are shown as
-images, in the orientation of the input frames. To work with `modes.npy` yourself,
-reshape mode `k` with `modes[:, k - 1].reshape(height, width)`, where `height` and
-`width` are the frame size in pixels.
+`--dt` is only accepted for PNG input, `--grid-shape` only for tables and NPZ files, and
+different kinds of input cannot be mixed in one analysis. The mode plots of image data
+are shown as images, in the orientation of the input frames. To work with `modes.npy`
+yourself, reshape mode `k` with `modes[:, k - 1].reshape(height, width)`, where `height`
+and `width` are the frame size in pixels.
 
 ### Converting images
 
@@ -411,5 +498,24 @@ while they run. For example, 2000 frames of $1024 \times 1024$ pixels give about
 $2.1 \times 10^9$ values, or about 17 GB, which is more than most computers can handle.
 Cropping to the region of interest, reducing the resolution, and analyzing a shorter
 time window all reduce this quickly.
+
+**Files.** A table takes about 10 to 25 bytes per value, depending on the number of digits
+written (`np.savetxt` writes about 25), and an NPZ file 8 bytes per value in double
+precision and 4 in single precision. FluidModes also reads an NPZ file much faster than
+a table. The file format does not change the memory that the analyses need, though:
+FluidModes converts every value to double precision when it reads the file.
+
+**Single precision** keeps about 7 significant digits of each value. That is enough for
+most measurements, but not for small fluctuations about a large mean: at an absolute
+pressure of $10^5$ Pa, neighbouring single-precision values are about 0.008 Pa apart, so
+a fluctuation of 1 Pa is resolved only to about 1 %. Subtract the mean before saving in
+single precision, or keep double precision. Keep `time` in double precision in any case:
+it takes little space, and in single precision, evenly spaced times can deviate from the
+even grid by more than DMD and SPOD accept. For example, 10 s sampled at 100 kHz deviate
+by up to 0.09 time steps, where 0.01 is accepted.
+
+Reading an NPZ file needs at most about twice the memory of the snapshot matrix, less
+than the analyses need: 1.5 times for single precision, and twice for fields saved in
+Fortran order, such as `np.transpose(u)` of an array read with h5py.
 
 **Next: [7. Interpreting results](7_interpretation.md)**

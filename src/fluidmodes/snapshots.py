@@ -50,6 +50,8 @@ class SnapshotData:
             raise ValueError("Time coordinates t must be one-dimensional.")
         if np.iscomplexobj(t) or not np.issubdtype(t.dtype, np.number):
             raise ValueError("Time coordinates t must contain real numeric values.")
+        # Check the times in double precision: differences of unsigned integers wrap around.
+        t = t.astype(float, copy=False)
         if t.size != X.shape[1]:
             raise ValueError("Number of time coordinates must equal the number of snapshot columns.")
         if not np.isfinite(t).all():
@@ -77,7 +79,7 @@ class SnapshotData:
             raise ValueError("Product of spatial shape dimensions must equal the number of rows in X.")
 
         object.__setattr__(self, "X", X.astype(float, copy=False))
-        object.__setattr__(self, "t", t.astype(float, copy=False))
+        object.__setattr__(self, "t", t)
         object.__setattr__(self, "labels", labels)
         object.__setattr__(self, "spatial_shape", spatial_shape)
 
