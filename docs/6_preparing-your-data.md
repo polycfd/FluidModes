@@ -24,8 +24,8 @@ Two consequences matter when you prepare your data:
 
 - FluidModes does not know the positions of the degrees of freedom or the distances
   between them; it treats them as a plain list. It keeps only the size of the grid, to
-  plot modes as images: the frame size for PNG input, the shape of the fields in an NPZ
-  file, and the size given with `--grid-shape` for tables (see
+  plot modes as images: the frame size for PNG input, the shape of 2-D fields in an NPZ
+  file, and the size given with `--grid-shape` for tables and other NPZ files (see
   [Fields on a grid](#fields-on-a-grid)).
 - It treats **all of them equally**: it does not rescale variables and does not weight
   grid points by cell area or volume. The sections below show how to account for that
@@ -509,13 +509,13 @@ FluidModes converts every value to double precision when it reads the file.
 most measurements, but not for small fluctuations about a large mean: at an absolute
 pressure of $10^5$ Pa, neighbouring single-precision values are about 0.008 Pa apart, so
 a fluctuation of 1 Pa is resolved only to about 1 %. Subtract the mean before saving in
-single precision, or keep double precision.
+single precision, or keep double precision. Keep `time` in double precision in any case:
+it takes little space, and in single precision, evenly spaced times can deviate from the
+even grid by more than DMD and SPOD accept. For example, 10 s sampled at 100 kHz deviate
+by up to 0.09 time steps, where 0.01 is accepted.
 
-**Memory while reading an NPZ file.** Snapshots in double precision are used without a
-copy. Single-precision snapshots need 1.5 times the memory of the final snapshot matrix
-while they are converted. Arrays in Fortran order, such as `np.transpose(u)` of an array
-read with h5py, are saved in that order by `np.savez` and must be copied when they are
-read, which takes twice the memory; save `np.ascontiguousarray(np.transpose(u))`
-instead.
+Reading an NPZ file needs at most about twice the memory of the snapshot matrix, less
+than the analyses need: 1.5 times for single precision, and twice for fields saved in
+Fortran order, such as `np.transpose(u)` of an array read with h5py.
 
 **Next: [7. Interpreting results](7_interpretation.md)**

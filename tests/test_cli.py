@@ -815,8 +815,11 @@ def test_npz_input_gives_the_results_of_the_equivalent_table(tmp_path, command: 
     np.savez(tmp_path / "grid.npz", time=t, snapshots=values if fields else values.reshape(80, -1))
     grid_shape = ["--grid-shape", "4", "6"] if fields else []
 
-    assert main([command[0], str(tmp_path / "grid.csv"), *command[1:], *grid_shape, "--output", str(tmp_path / "csv")]) == 0
-    assert main([command[0], str(tmp_path / "grid.npz"), *command[1:], "--output", str(tmp_path / "npz")]) == 0
+    # 17 digits make the CSV results exact copies of the computed values, so that the tolerances
+    # below compare the computations rather than the rounding to the default 8 digits.
+    settings = [*command[1:], "--digits", "17"]
+    assert main([command[0], str(tmp_path / "grid.csv"), *settings, *grid_shape, "--output", str(tmp_path / "csv")]) == 0
+    assert main([command[0], str(tmp_path / "grid.npz"), *settings, "--output", str(tmp_path / "npz")]) == 0
 
     def load(name: str) -> tuple[np.ndarray, np.ndarray]:
         if name.endswith(".npy"):

@@ -32,6 +32,12 @@ def test_snapshot_data_rejects_invalid_data(X: object, t: object, message: str) 
         SnapshotData(X=X, t=t)
 
 
+def test_snapshot_data_rejects_decreasing_unsigned_integer_times() -> None:
+    # Differences of unsigned integers wrap around: 1 - 2 is 4294967295 for uint32.
+    with pytest.raises(ValueError, match="strictly increasing"):
+        SnapshotData(X=[[1, 2, 3]], t=np.array([2, 1, 0], dtype=np.uint32))
+
+
 def test_snapshot_data_rejects_incompatible_spatial_shape() -> None:
     with pytest.raises(ValueError, match="Product of spatial shape"):
         SnapshotData(X=[[1, 2], [3, 4]], t=[0.0, 0.1], spatial_shape=(3, 1))

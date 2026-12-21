@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import zipfile
+import zlib
 from math import prod
 from pathlib import Path
 
@@ -23,10 +24,12 @@ def read_npz(path: str | Path) -> SnapshotData:
     arrays, like tables, have none. The archive is loaded without pickle support, so object
     arrays are rejected and no pickled code is run.
 
-    Double-precision snapshots in C order are not copied. Other real integer and floating-point
-    arrays are converted to double precision once; for single precision, reading then needs
-    1.5 times the memory of the final matrix (4 bytes per stored and 8 per converted value).
-    Arrays stored in Fortran order are copied when flattened, which needs twice that memory.
+    Double-precision snapshots in C order are used without a copy. Other arrays are copied once,
+    so reading needs at most twice the memory of the final matrix, apart from one temporary byte
+    per value for the check of finite values: 1.5 times for single precision (4 bytes per stored
+    and 8 per converted value), and twice for snapshots with two or more field axes stored in
+    Fortran order, which are copied when flattened, or for double-precision values in
+    non-native byte order.
     """
     source = Path(path)
     try:
@@ -52,7 +55,8 @@ def read_npz(path: str | Path) -> SnapshotData:
         for name in ARRAY_NAMES:
             try:
                 arrays[name] = archive[name]
-            except (ValueError, zipfile.BadZipFile) as error:
+            # A damaged archive fails its CRC check or, if compressed, its decompression.
+            except (ValueError, zipfile.BadZipFile, zlib.error) as error:
                 raise ValueError(f"{source}: cannot read the array '{name}': {error}.") from error
 
     time, snapshots = arrays["time"], arrays["snapshots"]

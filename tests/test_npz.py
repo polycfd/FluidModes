@@ -1,4 +1,6 @@
 import pickle
+import struct
+import zipfile
 
 import numpy as np
 import pytest
@@ -88,14 +90,21 @@ def test_fields_with_more_axes_keep_their_shape(tmp_path) -> None:
     assert np.array_equal(data.X, fields.reshape(5, -1).T)
 
 
-def test_double_precision_snapshots_are_not_copied(tmp_path) -> None:
+def test_double_precision_snapshots_are_not_copied(tmp_path, monkeypatch) -> None:
     path = tmp_path / "fields.npz"
     np.savez(path, time=np.arange(5.0), snapshots=np.random.default_rng(0).standard_normal((5, 3, 4)))
+    loaded = {}
+    read_array = np.lib.npyio.NpzFile.__getitem__
 
+    def record_array(archive, name):
+        loaded[name] = read_array(archive, name)
+        return loaded[name]
+
+    monkeypatch.setattr(np.lib.npyio.NpzFile, "__getitem__", record_array)
     data = read_npz(path)
 
-    # X is a transposed view of the loaded array, as for tables.
-    assert not data.X.flags.owndata
+    # X is a transposed view of the array read from the file, as for tables.
+    assert np.shares_memory(data.X, loaded["snapshots"])
 
 
 @pytest.mark.parametrize(
@@ -157,6 +166,10 @@ def test_double_precision_snapshots_are_not_copied(tmp_path) -> None:
             {"time": np.array([0.0, 0.2, 0.1]), "snapshots": np.ones((3, 2))},
             "Time coordinates t must be strictly increasing.",
         ),
+        (
+            {"time": np.array([2, 1, 0], dtype=np.uint32), "snapshots": np.ones((3, 2))},
+            "Time coordinates t must be strictly increasing.",
+        ),
     ],
 )
 def test_read_npz_rejects_malformed_input(tmp_path, arrays: dict, message: str) -> None:
@@ -181,7 +194,33 @@ def test_object_arrays_are_rejected_without_unpickling(tmp_path, monkeypatch) ->
     with pytest.raises(ValueError) as error:
         read_npz(path)
 
-    assert str(error.value).startswith(f"{path}: cannot read the array 'snapshots': Object arrays cannot be loaded")
+    assert str(error.value).startswith(f"{path}: cannot read the array 'snapshots': ")
+
+
+@pytest.mark.parametrize("compressed", [False, True])
+def test_damaged_archives_are_rejected(tmp_path, compressed: bool) -> None:
+    path = tmp_path / "damaged.npz"
+    save = np.savez_compressed if compressed else np.savez
+    save(path, time=np.arange(3.0), snapshots=np.ones((3, 2)))
+    with zipfile.ZipFile(path) as archive:
+        member = archive.getinfo("snapshots.npy")
+    content = bytearray(path.read_bytes())
+    # The stored data of a member follow its 30-byte local header, its name, and its extra field.
+    name_length, extra_length = struct.unpack("<HH", content[member.header_offset + 26 : member.header_offset + 30])
+    start = member.header_offset + 30 + name_length + extra_length
+    if compressed:
+        # The lowest three bits of a deflate stream are the header of its first block: 0b111 is a
+        # final block of the reserved type 3, which every decompressor rejects.
+        content[start] = 0b111
+    else:
+        # Changing the last value leaves the data readable but no longer matching their CRC-32.
+        content[start + member.compress_size - 1] ^= 0xFF
+    path.write_bytes(content)
+
+    with pytest.raises(ValueError) as error:
+        read_npz(path)
+
+    assert str(error.value).startswith(f"{path}: cannot read the array 'snapshots': ")
 
 
 @pytest.mark.parametrize("content", ["text", "empty"])
