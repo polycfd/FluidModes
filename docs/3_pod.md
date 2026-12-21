@@ -214,7 +214,7 @@ Here `your_data.csv` stands for your input file; page 6,
 | `--plot-modes 1 2 …` | Plot the listed modes. |
 | `--plot-coefficients 1 2 …` | Plot the temporal coefficients of the listed modes. |
 | `--dt DT` | Time step between frames; required for PNG input. |
-| `--grid-shape NY NX` | For a table with one field per row: the grid size, so that modes are plotted as images (see [Preparing your data](6_preparing-your-data.md#writing-the-table)). |
+| `--grid-shape NY NX` | The grid size of the fields in a table or NPZ file, so that modes are plotted as images (see [Preparing your data](6_preparing-your-data.md#fields-on-a-grid)); NPZ files of 2-D fields carry their grid. |
 | `--output DIR` | Output directory, which must not exist yet (default: `pod_output`). |
 | `--figures DIR` | Directory for the plots (default: `figures/` in the output directory). It may already exist, so that several runs can share it; a run stops before the analysis if one of its plots is already there. |
 | `--digits D` | Significant digits of the results in the CSV files, from 1 to 17 (default: 8). |
@@ -263,11 +263,11 @@ visible.
 
 ### Mode shapes and coefficients
 
-A mode plot shows the pattern $\phi_k$: an image for PNG input and for tables read with
-`--grid-shape`, otherwise a line over the degree-of-freedom index (the data columns of
-the table, counted from 0). Images show positive values in red and negative values in
-blue, on a colour scale symmetric about zero. Regions with large positive or negative
-values are where the mode contributes most.
+A mode plot shows the pattern $\phi_k$: an image for PNG input, for NPZ files of 2-D
+fields, and with `--grid-shape`, otherwise a line over the degree-of-freedom index (for a
+table, its data columns, counted from 0). Images show positive values in red and
+negative values in blue, on a colour scale symmetric about zero. Regions with large
+positive or negative values are where the mode contributes most.
 
 A coefficient plot shows $a_k(t)$, the strength of mode $k$ in each snapshot. A periodic
 flow gives nearly sinusoidal coefficients, as in the first example; irregular
@@ -360,8 +360,9 @@ With all modes kept, this reproduces the data up to the precision of
 
 For PNG input, each column of `modes.npy` is a flattened image. Restore the image with
 `modes[:, k - 1].reshape(height, width)`, where `height` and `width` are the frame
-dimensions in pixels; for a table read with `--grid-shape NY NX`, use
-`reshape(NY, NX)`. For other fields on a grid that you wrote to a table, see
+dimensions in pixels; for NPZ fields of shape `(n_t, ny, nx)`, use `reshape(ny, nx)`, and
+for a table read with `--grid-shape NY NX`, `reshape(NY, NX)`. For other fields on a grid
+that you wrote to a table or an NPZ file, see
 [Turning modes back into fields](6_preparing-your-data.md#turning-modes-back-into-fields).
 
 

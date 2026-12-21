@@ -84,7 +84,8 @@ np.savetxt("example.csv", np.column_stack((t, field)), delimiter=",", header=hea
 ```
 
 It writes `example.csv`: a table with a `time` column and one column per probe, `p1` to
-`p64`, and one row per snapshot. This is the format FluidModes reads.
+`p64`, and one row per snapshot. This is one of the formats FluidModes reads;
+[page 6](6_preparing-your-data.md) describes all of them.
 
 ### POD: which patterns carry the energy?
 

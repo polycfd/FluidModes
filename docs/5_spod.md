@@ -250,7 +250,7 @@ must be evenly spaced in time. The options are:
 | `--plot-frequency F` | Plot modes at the frequency nearest to `F`; repeat the option for each frequency. FluidModes prints the frequency it selected; its messages call the resolved frequencies *bins*. |
 | `--plot-modes 1 2 …` | Which saved modes to plot at each requested frequency (default: mode 1). Requires `--plot-frequency`. |
 | `--dt DT` | Time step between frames; required for PNG input. |
-| `--grid-shape NY NX` | For a table with one field per row: the grid size, so that modes are plotted as images (see [Preparing your data](6_preparing-your-data.md#writing-the-table)). |
+| `--grid-shape NY NX` | The grid size of the fields in a table or NPZ file, so that modes are plotted as images (see [Preparing your data](6_preparing-your-data.md#fields-on-a-grid)); NPZ files of 2-D fields carry their grid. |
 | `--output DIR` | Output directory, which must not exist yet (default: `spod_output`). |
 | `--figures DIR` | Directory for the plots (default: `figures/` in the output directory), as for [POD](3_pod.md#running-pod). |
 | `--digits D` | Significant digits of the eigenvalues in `eigenvalues.csv`, from 1 to 17 (default: 8). |

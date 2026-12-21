@@ -678,8 +678,8 @@ def test_spod_prints_its_summary_numbers_with_six_significant_digits(
     assert "Requested plot frequency 5.1; selected nearest bin 5.20833." in output
 
 
-def write_grid_table(path, *, n_time: int, noise: float) -> None:
-    """Write a table of 4 x 6 fields, row by row, with a wave travelling along row 0 only.
+def grid_fields(*, n_time: int, noise: float) -> tuple[np.ndarray, np.ndarray]:
+    """Return the times and the 4 x 6 fields, time first, with a wave travelling along row 0 only.
 
     The wave has a frequency of 0.5 at a time step of 0.1; ``noise`` adds a fixed-seed random
     field everywhere, so that the snapshot matrix has full rank.
@@ -687,6 +687,12 @@ def write_grid_table(path, *, n_time: int, noise: float) -> None:
     t = np.arange(n_time) * 0.1
     fields = noise * np.random.default_rng(0).standard_normal((n_time, 4, 6))
     fields[:, 0, :] += np.sin(2.0 * np.pi * (np.arange(6) / 6.0 - 0.5 * t[:, None]))
+    return t, fields
+
+
+def write_grid_table(path, *, n_time: int, noise: float) -> None:
+    """Write the fields of :func:`grid_fields` as a table, row by row."""
+    t, fields = grid_fields(n_time=n_time, noise=noise)
     write_csv(SnapshotData(X=fields.reshape(n_time, -1).T, t=t), path)
 
 
@@ -781,4 +787,166 @@ def test_grid_shape_is_rejected_for_png_input(tmp_path, capsys: pytest.CaptureFi
         main(["pod", *paths, "--dt", "0.1", "--grid-shape", "2", "3", "--output", str(tmp_path / "out")])
 
     assert error.value.code == 2
-    assert "--grid-shape is only valid for CSV/TXT input; PNG frames carry their own size." in capsys.readouterr().err
+    assert "--grid-shape is only valid for CSV/TXT/NPZ input; PNG frames carry their own size." in capsys.readouterr().err
+
+
+def assert_close(first: np.ndarray, second: np.ndarray) -> None:
+    assert np.allclose(first, second, rtol=1e-12, atol=1e-14 * np.max(np.abs(first)))
+
+
+def assert_equal_up_to_phase(first: np.ndarray, second: np.ndarray, axis: int) -> None:
+    """Assert that the vectors along ``axis`` agree up to one factor of modulus 1 each.
+
+    The sign of a POD mode and the complex phase of a DMD or SPOD mode are arbitrary.
+    """
+    first_norms, second_norms = np.linalg.norm(first, axis=axis), np.linalg.norm(second, axis=axis)
+    assert_close(first_norms, second_norms)
+    correlation = np.abs(np.sum(first.conj() * second, axis=axis)) / (first_norms * second_norms)
+    assert np.allclose(correlation, 1.0, rtol=0.0, atol=1e-10)
+
+
+@pytest.mark.parametrize("command", [["pod"], ["dmd", "--rank", "2"], ["spod", "--block-size", "20", "--modes", "2"]])
+@pytest.mark.parametrize("fields", [False, True])
+def test_npz_input_gives_the_results_of_the_equivalent_table(tmp_path, command: list[str], fields: bool) -> None:
+    # NPZ snapshots of shape (n_t, 4, 6) carry their grid, like a table read with --grid-shape 4 6;
+    # snapshots of shape (n_t, 24) have none, like a table read without it.
+    t, values = grid_fields(n_time=80, noise=0.01)
+    write_grid_table(tmp_path / "grid.csv", n_time=80, noise=0.01)
+    np.savez(tmp_path / "grid.npz", time=t, snapshots=values if fields else values.reshape(80, -1))
+    grid_shape = ["--grid-shape", "4", "6"] if fields else []
+
+    assert main([command[0], str(tmp_path / "grid.csv"), *command[1:], *grid_shape, "--output", str(tmp_path / "csv")]) == 0
+    assert main([command[0], str(tmp_path / "grid.npz"), *command[1:], "--output", str(tmp_path / "npz")]) == 0
+
+    def load(name: str) -> tuple[np.ndarray, np.ndarray]:
+        if name.endswith(".npy"):
+            return tuple(np.load(tmp_path / run / name) for run in ("csv", "npz"))
+        return tuple(np.loadtxt(tmp_path / run / name, delimiter=",", skiprows=1, ndmin=2) for run in ("csv", "npz"))
+
+    assert {path.name for path in (tmp_path / "csv").iterdir()} == {path.name for path in (tmp_path / "npz").iterdir()}
+    if command[0] == "pod":
+        for name in ("singular_values.csv", "energy.csv", "mean.npy"):
+            assert_close(*load(name))
+        assert_equal_up_to_phase(*load("modes.npy"), axis=0)
+        from_table, from_npz = load("coefficients.csv")
+        assert_close(from_table[:, 0], from_npz[:, 0])  # the time column
+        assert_equal_up_to_phase(from_table[:, 1:], from_npz[:, 1:], axis=0)
+    elif command[0] == "dmd":
+        for name in ("eigenvalues.npy", "reconstruction.npy"):
+            assert_close(*load(name))
+        assert_equal_up_to_phase(*load("modes.npy"), axis=0)
+        assert_close(*(np.abs(amplitudes) for amplitudes in load("amplitudes.npy")))
+    else:
+        for name in ("eigenvalues.npy", "mean.npy"):
+            assert_close(*load(name))
+        assert_equal_up_to_phase(*load("modes.npy"), axis=1)
+
+
+def test_npz_fields_plot_modes_as_upright_images_without_grid_shape(tmp_path, figures) -> None:
+    t, values = grid_fields(n_time=40, noise=0.0)
+    np.savez(tmp_path / "grid.npz", time=t, snapshots=values)
+
+    settings = ["--rank", "2", "--plot-modes", "1", "--output", str(tmp_path / "out")]
+    assert main(["pod", str(tmp_path / "grid.npz"), *settings]) == 0
+
+    (image,) = drawn_images(figures)
+    mode = np.load(tmp_path / "out" / "modes.npy")[:, 0]
+    assert image.origin == "upper"
+    assert np.array_equal(image.get_array(), mode.reshape(4, 6))
+    # Only row 0 of the fields varies, so the mode is drawn in the top row of the image.
+    drawn = np.abs(image.get_array())
+    assert drawn[1:].max() <= 1e-12 * drawn[0].max()
+
+
+def test_grid_shape_may_repeat_but_not_change_the_grid_of_npz_fields(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:
+    t, values = grid_fields(n_time=40, noise=0.0)
+    path = tmp_path / "grid.npz"
+    np.savez(path, time=t, snapshots=values)
+
+    assert main(["pod", str(path), "--grid-shape", "4", "6", "--rank", "2", "--output", str(tmp_path / "same")]) == 0
+    with pytest.raises(SystemExit) as error:
+        main(["pod", str(path), "--grid-shape", "6", "4", "--output", str(tmp_path / "changed")])
+
+    assert error.value.code == 2
+    expected = (
+        "--grid-shape 6 4 does not match the 4 x 6 fields of the NPZ file, which carries its own grid; "
+        "omit --grid-shape."
+    )
+    assert expected in capsys.readouterr().err
+    assert not (tmp_path / "changed").exists()
+
+
+def test_grid_shape_applies_to_npz_snapshots_without_a_grid(
+    tmp_path, figures, capsys: pytest.CaptureFixture[str]
+) -> None:
+    t, values = grid_fields(n_time=40, noise=0.0)
+    path = tmp_path / "flat.npz"
+    np.savez(path, time=t, snapshots=values.reshape(40, -1))
+
+    with pytest.raises(SystemExit) as error:
+        main(["pod", str(path), "--grid-shape", "4", "5", "--output", str(tmp_path / "wrong")])
+    assert error.value.code == 2
+    assert "--grid-shape 4 5 gives 20 grid points, but each NPZ snapshot has 24 values." in capsys.readouterr().err
+
+    settings = ["--rank", "2", "--plot-modes", "1", "--output", str(tmp_path / "out")]
+    assert main(["pod", str(path), "--grid-shape", "4", "6", *settings]) == 0
+    (image,) = drawn_images(figures)
+    assert np.array_equal(image.get_array(), np.load(tmp_path / "out" / "modes.npy")[:, 0].reshape(4, 6))
+
+
+def test_grid_shape_draws_npz_fields_with_more_axes_as_one_image(tmp_path, figures) -> None:
+    # Two components on the 4 x 6 grid, shape (n_t, 2, 4, 6): drawn as lines without --grid-shape,
+    # and as one 8 x 6 image, the first component above the second, with --grid-shape 8 6.
+    t, values = grid_fields(n_time=40, noise=0.0)
+    path = tmp_path / "components.npz"
+    np.savez(path, time=t, snapshots=np.stack([values, -0.5 * values], axis=1))
+
+    settings = ["--rank", "2", "--plot-modes", "1"]
+    assert main(["pod", str(path), *settings, "--output", str(tmp_path / "lines")]) == 0
+    assert drawn_images(figures) == []
+    assert main(["pod", str(path), *settings, "--grid-shape", "8", "6", "--output", str(tmp_path / "image")]) == 0
+
+    (image,) = drawn_images(figures)
+    drawn = image.get_array()
+    assert np.array_equal(drawn, np.load(tmp_path / "image" / "modes.npy")[:, 0].reshape(8, 6))
+    assert np.allclose(drawn[4:], -0.5 * drawn[:4], rtol=0.0, atol=1e-12 * np.abs(drawn).max())
+
+
+@pytest.mark.parametrize(
+    ("other_inputs", "options", "message"),
+    [
+        ([], ["--dt", "0.1"], "--dt is only valid for PNG input."),
+        (["grid.csv"], [], "POD input must be one CSV/TXT/NPZ file or only PNG frames."),
+        (["frame.png"], ["--dt", "0.1"], "POD input must be one CSV/TXT/NPZ file or only PNG frames."),
+        (["second.npz"], [], "POD NPZ input requires exactly one file."),
+    ],
+)
+def test_npz_input_rejects_dt_and_other_inputs(
+    tmp_path, capsys: pytest.CaptureFixture[str], other_inputs: list[str], options: list[str], message: str
+) -> None:
+    t, values = grid_fields(n_time=40, noise=0.0)
+    for name in ("grid.npz", "second.npz"):
+        np.savez(tmp_path / name, time=t, snapshots=values)
+    write_grid_table(tmp_path / "grid.csv", n_time=40, noise=0.0)
+    Image.fromarray(np.zeros((2, 2), dtype=np.uint8), mode="L").save(tmp_path / "frame.png")
+    inputs = [str(tmp_path / name) for name in ("grid.npz", *other_inputs)]
+
+    with pytest.raises(SystemExit) as error:
+        main(["pod", *inputs, *options, "--output", str(tmp_path / "out")])
+
+    assert error.value.code == 2
+    assert message in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
+def test_npz_reader_errors_are_reported_as_usage_errors(tmp_path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = tmp_path / "typo.npz"
+    np.savez(path, t=np.arange(3.0), snapshots=np.ones((3, 2)))
+
+    with pytest.raises(SystemExit) as error:
+        main(["pod", str(path), "--output", str(tmp_path / "out")])
+
+    assert error.value.code == 2
+    expected = f"{path}: unexpected array 't'; an NPZ file must hold exactly the arrays 'time' and 'snapshots'."
+    assert expected in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()

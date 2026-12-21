@@ -5,8 +5,8 @@
 
 
 FluidModes is a command-line tool for modal analysis of time-resolved fluid-flow data
-from simulations and experiments. It reads a table of snapshots (CSV or TXT) or a
-sequence of grayscale PNG images and offers three methods:
+from simulations and experiments. It reads a table of snapshots (CSV or TXT), a NumPy
+file (NPZ), or a sequence of grayscale PNG images and offers three methods:
 
 | Method | Question it answers |
 |--------|---------------------|
@@ -30,8 +30,8 @@ Read the pages in this order; each builds on the ones before it.
 3. [POD](docs/3_pod.md): proper orthogonal decomposition
 4. [DMD](docs/4_dmd.md): dynamic mode decomposition
 5. [SPOD](docs/5_spod.md): spectral proper orthogonal decomposition
-6. [Preparing your data](docs/6_preparing-your-data.md): tables, fields on a grid, image
-   sequences, and videos
+6. [Preparing your data](docs/6_preparing-your-data.md): tables, NumPy files, fields on a
+   grid, image sequences, and videos
 7. [Interpreting results](docs/7_interpretation.md): choosing a method, a workflow for
    your own data, checking the results, and a worked example on measured data
 
